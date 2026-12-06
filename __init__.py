@@ -1,6 +1,6 @@
-__version__ = '0.2.0'
+__version__ = '0.2.1'
 __description__ = """
-A library for Python-based block game launcher.
+Libraries for developing Python tools or applications for Minecraft.
 
 Some reference implementation are from bk_core.
 """
