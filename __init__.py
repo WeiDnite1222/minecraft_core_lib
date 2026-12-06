@@ -261,7 +261,7 @@ from .game.profile import (
     set_last_used_time_to_current,
 )
 
-from .game.third_party import (
+from core_lib.third_party.mcheads import (
     MC_HEADS_HEAD_ENDPOINT,
     get_minecraft_head_url,
     get_minecraft_head,
