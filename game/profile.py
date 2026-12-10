@@ -11,6 +11,7 @@ from pathlib import Path
 
 from PySide6.QtGui import QImage
 
+from core_lib.i18n import translate
 from core_lib.common.exception import ProfileKeyNotFoundException, ProfileException, ProfileSaveException, \
     ProfileLoadException
 
@@ -69,7 +70,7 @@ def create_profile_data_from_object(p: Profile):
     if isinstance(created, datetime.datetime):
         created = created.isoformat().replace("+00:00", "Z")
     elif not isinstance(created, str):
-        raise TypeError("\"created\" key  must be a datetime.datetime or str")
+        raise TypeError(translate("\"created\" key  must be a datetime.datetime or str"))
 
     game_dir: str | Path = p.game_dir
 
@@ -96,7 +97,7 @@ def create_profile_data_from_object(p: Profile):
     elif isinstance(last_used, str):
         pass
     elif last_used is not None:
-        raise TypeError("\"last_used\" key  must be a datetime.datetime or str")
+        raise TypeError(translate("\"last_used\" key  must be a datetime.datetime or str"))
 
     if last_used:
         content["lastUsed"] = last_used
@@ -138,7 +139,7 @@ def create_profile(version_id: str, version_type: str, java_args: str="", game_d
             break
     else:
         raise ProfileException(
-            "Unable to generate a unique profile ID."
+            translate("Unable to generate a unique profile ID.")
         )
 
     profiles["profiles"][profile_id] = profile
@@ -160,7 +161,7 @@ def create_or_save_profile_file(profiles: dict, profile_filepath: Path, profile_
 
     if profile_filepath.exists() and not overwrite:
         raise ProfileSaveException(
-            f"Profile file already exists: {profile_filepath}"
+            translate("Profile file already exists: {profile_filepath}", profile_filepath=profile_filepath)
         )
 
     # Create backup path
@@ -181,7 +182,7 @@ def create_or_save_profile_file(profiles: dict, profile_filepath: Path, profile_
         )
     except Exception as e:
         raise ProfileSaveException(
-            "Unable to create profile file: {}".format(e)
+            translate("Unable to create profile file: {e}", e=e)
         )
 
     try:
@@ -205,11 +206,11 @@ def create_or_save_profile_file(profiles: dict, profile_filepath: Path, profile_
                 profile_filepath,
             )
         raise ProfileSaveException(
-            f"Unable to save profile file: {exc}"
+            translate("Unable to save profile file: {exc}", exc=exc)
         ) from exc
     except Exception as e:
         raise ProfileSaveException(
-            "Unable to replace path from old to new profile: {}".format(e)
+            translate("Unable to replace path from old to new profile: {e}", e=e)
         )
 
 def read_profile_file(profile_filepath: Path) -> dict:
@@ -221,7 +222,7 @@ def read_profile_file(profile_filepath: Path) -> dict:
     """
     if not profile_filepath.exists():
         raise ProfileException(
-            "Profile file does not exist: {}".format(profile_filepath)
+            translate("Profile file does not exist: {profile_filepath}", profile_filepath=profile_filepath)
         )
 
     try:
@@ -229,7 +230,7 @@ def read_profile_file(profile_filepath: Path) -> dict:
             return json.loads(f.read())
     except Exception as e:
         raise ProfileLoadException(
-            "Unable to read profile file: {}".format(e)
+            translate("Unable to read profile file: {e}", e=e)
         )
 
 def _check_profile(profile: dict, fix_wrong=False) -> bool:
@@ -305,13 +306,13 @@ def is_profile_valid(profile_data: dict, fix_wrong=False):
 
 def is_profile_exists(profiles: dict, profile_id: str) -> bool:
     if not isinstance(profiles, dict):
-        logger.warning("Profile type is not valid: {}".format(type(profiles)))
+        logger.warning(translate("Profile type is not valid: {profile_type}", profile_type=type(profiles)))
         return False
 
     profiles_map: dict = profiles.get("profiles")
 
     if not isinstance(profiles_map, dict):
-        logger.warning("Profile map type is not valid: {}".format(type(profiles_map)))
+        logger.warning(translate("Profile map type is not valid: {map_type}", map_type=type(profiles_map)))
         return False
 
     return profile_id in profiles_map
@@ -331,7 +332,7 @@ def get_profile(profiles: dict, profile_id: str) -> dict:
         return profile_map[profile_id]
     except KeyError as exc:
         raise ProfileKeyNotFoundException(
-            f"Specified profile id {profile_id} not found."
+            translate("Specified profile id {profile_id} not found.", profile_id=profile_id)
         ) from exc
 
 def set_current_profile_id(profiles: dict, profile_id: str):
@@ -366,7 +367,7 @@ def add_profile(profiles: dict, profile: dict, max_generate_retry=10) -> tuple[d
             break
     else:
         raise ProfileException(
-            "Unable to generate a unique profile ID."
+            translate("Unable to generate a unique profile ID.")
         )
 
     profiles["profiles"][profile_id] = profile
@@ -384,13 +385,16 @@ def remove_profile(profiles: dict, profile_id: str):
 
     if not profiles_map:
         raise ProfileException(
-            "No profiles exists"
+            translate("No profiles exists")
         )
 
     try:
         del profiles_map[profile_id]
     except KeyError:
-        raise ProfileKeyNotFoundException("Specified profile id {} not found.".format(profile_id))
+        raise ProfileKeyNotFoundException(translate(
+            "Specified profile id {profile_id} not found.",
+            profile_id=profile_id,
+        ))
 
 def duplicate_profile(profiles: dict, profile_id: str, new_name: str | None=None, max_generate_retry: int=10) -> str:
     """
@@ -406,7 +410,7 @@ def duplicate_profile(profiles: dict, profile_id: str, new_name: str | None=None
 
     if not profiles_map:
         raise ProfileException(
-            "No profiles exists"
+            translate("No profiles exists")
         )
 
     for _ in range(max_generate_retry):
@@ -416,7 +420,7 @@ def duplicate_profile(profiles: dict, profile_id: str, new_name: str | None=None
             break
     else:
         raise ProfileException(
-            "Unable to generate a unique profile ID."
+            translate("Unable to generate a unique profile ID.")
         )
 
     for p_id in profiles_map:
@@ -432,7 +436,7 @@ def duplicate_profile(profiles: dict, profile_id: str, new_name: str | None=None
             return new_profile_id
 
     raise ProfileKeyNotFoundException(
-        "Specified profile id {} not found.".format(profile_id)
+        translate("Specified profile id {profile_id} not found.", profile_id=profile_id)
     )
 
 def convert_profile_data_to_object(profiles: dict, profile_id: str) -> Profile:
@@ -478,12 +482,12 @@ def convert_profile_data_to_object(profiles: dict, profile_id: str) -> Profile:
 def update_profile(profiles: dict, profile_id: str, profile_data: dict, fix_wrong: bool=False) -> tuple[dict, str]:
     if not is_profile_exists(profiles, profile_id):
         raise ProfileException(
-            "Specified profile id {} not found.".format(profile_id)
+            translate("Specified profile id {profile_id} not found.", profile_id=profile_id)
         )
 
     if not is_profile_valid(profile_data, fix_wrong=fix_wrong):
         raise ProfileException(
-            "Provided profile data is not valid."
+            translate("Provided profile data is not valid.")
         )
 
     profiles["profiles"][profile_id] = profile_data
@@ -500,7 +504,7 @@ def set_last_used_time(profiles: dict, profile_id: str, time: datetime.datetime)
     """
     if not is_profile_exists(profiles, profile_id):
         raise ProfileException(
-            "Specified profile id {} not found.".format(profile_id)
+            translate("Specified profile id {profile_id} not found.", profile_id=profile_id)
         )
 
     profiles["profiles"][profile_id]["lastUsed"] = time.isoformat().replace("+00:00", "Z")

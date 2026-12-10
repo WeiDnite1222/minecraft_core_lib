@@ -3,29 +3,33 @@ from typing import Mapping
 
 from pydantic import ValidationError
 
+from core_lib.i18n import translate
+
 
 class LauncherException(Exception):
     user_message = "Launcher error occurred."
 
     def __init__(self, message=None, *, user_message=None):
-        super().__init__(message or user_message or self.user_message)
-        if user_message is not None:
-            self.user_message = user_message
+        default_message = self.user_message
+        if isinstance(default_message, str):
+            default_message = translate(default_message)
+        super().__init__(message or user_message or default_message)
+        self.user_message = default_message if user_message is None else user_message
 
 class LauncherHTTPException(LauncherException):
     user_message = "Launcher error occurred."
 
     def __init__(self, message=None, status_code=None,*, user_message=None):
-        super().__init__(message or user_message or self.user_message)
-        if user_message is not None:
-            self.user_message = user_message
+        super().__init__(message, user_message=user_message)
         self.status_code = status_code
 
 class HashMismatchException(Exception):
     def __init__(self, hash_name, got_hash, expected_hash, filepath: str | Path):
         if type(filepath) == Path: filepath = Path(filepath).absolute().as_posix()
-        self.message = "File {} hash mismatch. Expected hash {}. Got hash {} ({})".format(filepath, expected_hash, got_hash,
-                                                                                          hash_name)
+        self.message = translate(
+            "File {filepath} hash mismatch. Expected hash {expected_hash}. Got hash {got_hash} ({hash_name})",
+            filepath=filepath, expected_hash=expected_hash, got_hash=got_hash, hash_name=hash_name,
+        )
         super().__init__(self.message)
 
 class UnsupportedHashAlgorithmException(LauncherException):
@@ -127,6 +131,9 @@ class AuthenticationSessionException(LauncherHTTPException):
 class ThirdPartyAPIException(LauncherException):
     user_message = "An error occurred while fetching third party API."
 
+class ThirdPartyAPIInvalidParamException(ThirdPartyAPIException):
+    user_message = "Invalid parameter found in third party API request."
+
 class SettingsError(LauncherException):
     user_message = "An settings error occurred."
 
@@ -141,7 +148,7 @@ class ConfigValidationError(SettingsError):
         details = "\n".join(
             f"[{section}]\n{error}" for section, error in self.errors.items()
         )
-        super().__init__(f"Invalid settings configuration:\n{details}")
+        super().__init__(translate("Invalid settings configuration:\n{details}", details=details))
 
 class ArgumentError(LauncherException):
     user_message = "An error occurred while parsing arguments."
@@ -155,7 +162,10 @@ class LoaderUnsupportedSpecificVersion(LauncherException):
     def __init__(self, loader_name: str, target_version: str):
         self.loader_name = loader_name
         self.target_version = target_version
-        super().__init__(f"{loader_name} does not support Minecraft {target_version}.")
+        super().__init__(translate(
+            "{loader_name} does not support Minecraft {target_version}.",
+            loader_name=loader_name, target_version=target_version,
+        ))
 
 class LoaderInstallError(LauncherException):
     user_message = "An error occurred while installing loader."

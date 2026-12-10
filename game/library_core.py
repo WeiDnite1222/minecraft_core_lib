@@ -14,6 +14,8 @@ from .version_info import find_useful_part_in_specific_version_manifest
 from ..common.exception import UnsupportedPlatformException, NativeResolveException, DependencyException, \
     VersionDataKeyNotFoundException, DownloadException, HashMismatchException
 
+from core_lib.i18n import translate
+
 logger = logging.getLogger("Launcher.CoreLib")
 
 def _is_native_only_library(library: dict) -> bool:
@@ -46,7 +48,7 @@ def collect_library_artifacts(specific_version_manifest):
         rules = library.get("rules", [])
         # Mixed entries also contain a Java JAR needed on the classpath.
         if _is_native_only_library(library):
-            logger.info(f"Skipping {name} because its a native library.")
+            logger.info(translate("Skipping {name} because its a native library.", name=name))
             continue
 
         if not is_library_allowed(
@@ -55,7 +57,7 @@ def collect_library_artifacts(specific_version_manifest):
                 platform_arch_type,
                 os_version,
         ):
-            logger.debug(f"Library {name} can't pass library rules.")
+            logger.debug(translate("Library {name} can't pass library rules.", name=name))
             continue
 
         artifact = generate_formatted_artifact_with_name(
@@ -68,7 +70,7 @@ def collect_library_artifacts(specific_version_manifest):
 
     if not items:
         raise DependencyException(
-            "Could not find any artifact in any of the libraries."
+            translate("Could not find any artifact in any of the libraries.")
         )
 
     return items
@@ -90,7 +92,7 @@ def locate_natives_extract_dir(jvm_args: list[str | dict], default_extract_dir: 
         return default_extract_dir
 
     if not path_value.startswith(placeholder + "/") and not path_value.startswith(placeholder + "\\"):
-        raise ValueError("Unsupported java.library.path extraction layout")
+        raise ValueError(translate("Unsupported java.library.path extraction layout"))
 
     suffix = path_value[len(placeholder) + 1:].replace("\\", "/")
     parts = suffix.split("/")
@@ -100,13 +102,13 @@ def locate_natives_extract_dir(jvm_args: list[str | dict], default_extract_dir: 
         or any(char in suffix for char in ":;${}")
         or PureWindowsPath(suffix).drive
     ):
-        raise ValueError("Invalid native extraction subdirectory")
+        raise ValueError(translate("Invalid native extraction subdirectory"))
 
     root = default_extract_dir.resolve()
     destination = root.joinpath(*parts).resolve()
 
     if not destination.is_relative_to(root):
-        raise ValueError("Native extraction directory escapes its root")
+        raise ValueError(translate("Native extraction directory escapes its root"))
 
     return destination
 
@@ -130,8 +132,13 @@ def collect_native_artifacts(specific_version_manifest):
 
     if platform_key_name is None or platform_arch_type is None or platform_rule_name is None:
         raise UnsupportedPlatformException(
-            f"Unsupported platform: key={platform_key_name}, "
-            f"rule={platform_rule_name}, arch={platform_arch_type}"
+            translate(
+                "Unsupported platform: key={platform_key_name}, rule={platform_rule_name}, "
+                "arch={platform_arch_type}",
+                platform_key_name=platform_key_name,
+                platform_rule_name=platform_rule_name,
+                platform_arch_type=platform_arch_type,
+            )
         )
 
     _, _, _, _, libraries, _, _ = find_useful_part_in_specific_version_manifest(specific_version_manifest)
@@ -161,11 +168,11 @@ def collect_native_artifacts(specific_version_manifest):
             continue
 
         if rules and classifiers:
-            logger.debug(f"Found newer and legacy (classifier) native rules for {name}")
+            logger.debug(translate("Found newer and legacy (classifier) native rules for {name}", name=name))
         elif rules:
-            logger.debug(f"Found newer native rules for {name}")
+            logger.debug(translate("Found newer native rules for {name}", name=name))
         elif classifiers:
-            logger.debug(f"Found legacy native rules (classifier) for {name}")
+            logger.debug(translate("Found legacy native rules (classifier) for {name}", name=name))
 
         # =============== New rules ===============
 
@@ -176,7 +183,7 @@ def collect_native_artifacts(specific_version_manifest):
                 platform_arch_type,
                 os_version,
         ):
-            logger.debug(f"Library {name} can't pass library rules.")
+            logger.debug(translate("Library {name} can't pass library rules.", name=name))
             continue
 
         if is_native_allowed(
@@ -191,11 +198,11 @@ def collect_native_artifacts(specific_version_manifest):
             # For some reason, we still need to continue process because some version use multiple type of
             # classifier. (Such as 1.14.2)
         else:
-            logger.debug(f"Library {name} can't pass native rules.")
+            logger.debug(translate("Library {name} can't pass native rules.", name=name))
 
         # =============== Old rules ===============
         logger.debug(
-            "Library {} doesn't have native key. This library may use old rule.".format(name)
+            translate("Library {name} doesn't have native key. This library may use old rule.", name=name)
         )
 
         result, result_artifact, classifier = is_legacy_native_allowed(
@@ -206,7 +213,7 @@ def collect_native_artifacts(specific_version_manifest):
         )
 
         if not result:
-            logger.debug(f"Library {name} can't pass legacy native rules.")
+            logger.debug(translate("Library {name} can't pass legacy native rules.", name=name))
             continue
         else:
             result_artifact = generate_formatted_artifact_with_name(name,
@@ -223,13 +230,15 @@ def collect_native_artifacts(specific_version_manifest):
 
     if not filtered:
         raise NativeResolveException(
-            "No compatible native artifact found.",
-            user_message="No compatible native library was found for this platform.",
+            translate("No compatible native artifact found."),
+            user_message=translate("No compatible native library was found for this platform."),
         )
     elif not items:
         raise NativeResolveException(
-            "No compatible native artifact found. Report developer because this may be a issue"
-            " at function \"remove_duplicate_artifacts\"",
+            translate(
+                "No compatible native artifact found. Report developer because this may be a issue at "
+                "function \"remove_duplicate_artifacts\"",
+            ),
         )
 
     return items
@@ -258,7 +267,7 @@ def download_libraries(artifacts, output_dir, progress_callback: Callable[[str, 
 
         if not relative_path or not url:
             logger.warning(
-                "Artifact {} has no path or url. Skipping.".format(artifact["name"])
+                translate("Artifact {name} has no path or url. Skipping.", name=artifact['name'])
             )
             continue
         else:
@@ -273,7 +282,7 @@ def download_libraries(artifacts, output_dir, progress_callback: Callable[[str, 
         )
 
         if sha1 is None:
-            logger.warning(f"File {full_path} has no SHA1 hash.")
+            logger.warning(translate("File {full_path} has no SHA1 hash.", full_path=full_path))
 
         if file.exists:
             if not verify_hash:
@@ -322,7 +331,10 @@ def unzip_natives(filtered, libraries_dir, destination: Path):
 
         if not relative_path:
             logger.warning(
-                "Artifact {} has no relative path. Skipping.".format(result_artifact["name"])
+                translate(
+                    "Artifact {name} has no relative path. Skipping.",
+                    name=result_artifact['name'],
+                )
             )
             continue
         else:
@@ -330,7 +342,7 @@ def unzip_natives(filtered, libraries_dir, destination: Path):
 
         unzip(full_path, destination, exclude=exclude, flatten=flatten)
 
-        logger.debug(f"Unzipped {full_path}.")
+        logger.debug(translate("Unzipped {full_path}.", full_path=full_path))
 
 
 def check_libraries_exists_and_verify(manifest, libraries_dir, verify_hash=True,
@@ -353,15 +365,15 @@ def check_libraries_exists_and_verify(manifest, libraries_dir, verify_hash=True,
         allow_algorithms = SUPPORTED_HASH_ALGORITHMS
 
     if verify_hash and not allow_algorithms:
-        raise ValueError("algorithm must be provided if verify_hash is True")
+        raise ValueError(translate("algorithm must be provided if verify_hash is True"))
 
     for alog in allow_algorithms or []:
         if alog not in SUPPORTED_HASH_ALGORITHMS:
-            raise ValueError(f"Unsupported algorithm: {alog}")
+            raise ValueError(translate("Unsupported algorithm: {alog}", alog=alog))
 
     if not libraries:
         raise VersionDataKeyNotFoundException(
-            "Libraries not found in manifest.",
+            translate("Libraries not found in manifest."),
         )
 
     not_found = []
@@ -380,7 +392,7 @@ def check_libraries_exists_and_verify(manifest, libraries_dir, verify_hash=True,
         rules = library.get("rules", [])
         # Mixed entries also contain a Java JAR needed on the classpath.
         if _is_native_only_library(library):
-            logger.info(f"Skipping {name} because its a native library.")
+            logger.info(translate("Skipping {name} because its a native library.", name=name))
             continue
 
         if not is_library_allowed(
@@ -397,7 +409,7 @@ def check_libraries_exists_and_verify(manifest, libraries_dir, verify_hash=True,
         )
 
         if not artifact:
-            logger.warning(f"Artifact {name} are not valid. Skipping...")
+            logger.warning(translate("Artifact {name} are not valid. Skipping...", name=name))
             continue
 
         relative_path = artifact["path"] # Is safe because generate_formatted_artifact_with_name will check
@@ -405,7 +417,7 @@ def check_libraries_exists_and_verify(manifest, libraries_dir, verify_hash=True,
         full_path = libraries_dir / Path(relative_path)
 
         if not full_path.is_file() or not full_path.exists():
-            logger.debug(f"Artifact {name} missing.")
+            logger.debug(translate("Artifact {name} missing.", name=name))
             not_found.append(full_path)
             continue
 
@@ -424,19 +436,32 @@ def check_libraries_exists_and_verify(manifest, libraries_dir, verify_hash=True,
             if used_alog:
                 f = FileObject(full_path)
                 if not f.verify(used_alog, expected):
-                    logger.debug(f"Hash mismatch for {full_path} with algorithm {used_alog}")
+                    logger.debug(translate(
+                        "Hash mismatch for {full_path} with algorithm {used_alog}",
+                        full_path=full_path, used_alog=used_alog,
+                    ))
                     not_found.append(full_path)
                     continue
                 else:
-                    logger.debug(f"Hash match for {full_path} with algorithm {used_alog}")
+                    logger.debug(translate(
+                        "Hash match for {full_path} with algorithm {used_alog}",
+                        full_path=full_path, used_alog=used_alog,
+                    ))
             else:
                 if throw_error_if_missing_hash:
                     raise VersionDataKeyNotFoundException(
-                        f"Library {name} does not provide any hash that type is allowed in {allow_algorithms}"
+                        translate(
+                            "Library {name} does not provide any hash that type is allowed in "
+                            "{allow_algorithms}",
+                            name=name, allow_algorithms=allow_algorithms,
+                        )
                     )
 
                 # Show warning if there's no support algorithm in the artifact
-                logger.warning(f"Library {name} does not provide any hash that type is allowed in {allow_algorithms}")
+                logger.warning(translate(
+                    "Library {name} does not provide any hash that type is allowed in {allow_algorithms}",
+                    name=name, allow_algorithms=allow_algorithms,
+                ))
 
     return not_found
 
@@ -452,8 +477,13 @@ def check_natives_exists(manifest: dict, libraries_dir: Path, natives_dir: Path,
 
     if platform_key_name is None or platform_arch_type is None or platform_rule_name is None:
         raise UnsupportedPlatformException(
-            f"Unsupported platform: key={platform_key_name}, "
-            f"rule={platform_rule_name}, arch={platform_arch_type}"
+            translate(
+                "Unsupported platform: key={platform_key_name}, rule={platform_rule_name}, "
+                "arch={platform_arch_type}",
+                platform_key_name=platform_key_name,
+                platform_rule_name=platform_rule_name,
+                platform_arch_type=platform_arch_type,
+            )
         )
 
     _, _, _, _, libraries, _, _ = find_useful_part_in_specific_version_manifest(manifest)
@@ -529,13 +559,15 @@ def check_natives_exists(manifest: dict, libraries_dir: Path, natives_dir: Path,
 
     if not filtered:
         raise NativeResolveException(
-            "No compatible native artifact found.",
-            user_message="No compatible native library was found for this platform.",
+            translate("No compatible native artifact found."),
+            user_message=translate("No compatible native library was found for this platform."),
         )
     elif not items:
         raise NativeResolveException(
-            "No compatible native artifact found. Report developer because this may be a issue"
-            " at function \"remove_duplicate_artifacts\"",
+            translate(
+                "No compatible native artifact found. Report developer because this may be a issue at "
+                "function \"remove_duplicate_artifacts\"",
+            ),
         )
 
     expected = set()
@@ -599,7 +631,7 @@ def generate_classpath(manifest: dict, libraries_dir: Path, core_file_path: Path
 
     if not libraries:
         raise VersionDataKeyNotFoundException(
-            "Libraries not found in manifest.",
+            translate("Libraries not found in manifest."),
         )
 
     # Same as natives
@@ -619,7 +651,7 @@ def generate_classpath(manifest: dict, libraries_dir: Path, core_file_path: Path
         rules = library.get("rules", [])
         # Mixed entries also contain a Java JAR needed on the classpath.
         if _is_native_only_library(library):
-            logger.info(f"Skipping {name} because its a native library.")
+            logger.info(translate("Skipping {name} because its a native library.", name=name))
             continue
 
         if not is_library_allowed(
@@ -636,14 +668,14 @@ def generate_classpath(manifest: dict, libraries_dir: Path, core_file_path: Path
         )
 
         if not artifact:
-            logger.warning(f"Artifact {name} are not valid. Skipping...")
+            logger.warning(translate("Artifact {name} are not valid. Skipping...", name=name))
             continue
 
         relative_path = artifact.get("path")
         full_path = libraries_dir / Path(relative_path)
 
         if not full_path.is_file() or not full_path.exists():
-            raise FileNotFoundError(f"Artifact {name} missing.")
+            raise FileNotFoundError(translate("Artifact {name} missing.", name=name))
 
         classes.append(full_path.as_posix())
 
@@ -670,7 +702,7 @@ def download_full_libraries(manifest: dict, libraries_dir: Path, default_natives
     full.extend(natives)
 
     logger.info(
-        "Supported native count: {}".format(len(natives))
+        translate("Supported native count: {count}", count=len(natives))
     )
 
     # Start download
@@ -683,8 +715,10 @@ def download_full_libraries(manifest: dict, libraries_dir: Path, default_natives
 
         if not download_ok:
             raise DownloadException(
-                "Unable to continue process due to certain libraries download failed:\n"
-                + "\n".join(file.posix_path for file in fails)
+                translate(
+                    "Unable to continue process due to certain libraries download failed:\n{files}",
+                    files="\n".join(file.posix_path for file in fails),
+                )
             )
 
     if download_ok:
@@ -692,5 +726,5 @@ def download_full_libraries(manifest: dict, libraries_dir: Path, default_natives
         unzip_natives(natives, libraries_dir, natives_dir)
     else:
         raise DependencyException(
-            "Certain libraries download failed. Unable to continue unzip process.\n"
+            translate("Certain libraries download failed. Unable to continue unzip process.\n")
         )

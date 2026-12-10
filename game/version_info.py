@@ -14,6 +14,8 @@ from ..common.exception import VersionManifestFetchException, NoVersionFoundExce
     NoSpecifiedVersionKeyException, VersionDataKeyNotFoundException, VersionManifestSaveException, \
     HashMismatchException, UnsupportedHashAlgorithmException
 
+from core_lib.i18n import translate
+
 MOJANG_VERSION_MANIFEST_V2 = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
 MOJANG_VERSION_MANIFEST = "https://piston-meta.mojang.com/mc/game/version_manifest.json"
 MOJANG_LIBRARIES_ENDPOINT = "https://libraries.minecraft.net/"
@@ -114,14 +116,17 @@ def get_version_manifest(manifest_url=MOJANG_VERSION_MANIFEST_V2, timeout=10) ->
     :return:
         version_manifest: dict
     """
-    logger.debug("Getting version manifest from {}".format(manifest_url))
+    logger.debug(translate("Getting version manifest from {manifest_url}", manifest_url=manifest_url))
 
     try:
         r = requests.get(manifest_url, timeout=timeout)
         r.raise_for_status()
     except requests.exceptions.RequestException as e:
         raise VersionManifestFetchException(
-            "Error getting version manifest from {}: {}".format(manifest_url, e)
+            translate(
+                "Error getting version manifest from {manifest_url}: {e}",
+                manifest_url=manifest_url, e=e,
+            )
         )
 
     try:
@@ -130,7 +135,7 @@ def get_version_manifest(manifest_url=MOJANG_VERSION_MANIFEST_V2, timeout=10) ->
         return data
     except ValueError as e:
         raise VersionManifestFetchException(
-            "Unable to deserialize response data into dictionary: {}".format(e)
+            translate("Unable to deserialize response data into dictionary: {e}", e=e)
         )
 
 def get_latest_version(version_manifest: dict, is_snapshot=False) -> None | str:
@@ -145,17 +150,17 @@ def get_latest_version(version_manifest: dict, is_snapshot=False) -> None | str:
 
     if len(latest) == 0:
         raise NoVersionFoundException(
-            "No latest version section available in version manifest."
+            translate("No latest version section available in version manifest.")
         )
 
     latest_ver = latest.get("release" if not is_snapshot else "snapshot", None)
 
     if latest_ver is None:
         raise NoSpecifiedVersionKeyException(
-            "No latest version available."
+            translate("No latest version available.")
         )
     else:
-        logger.debug("Latest version: {}".format(latest_ver))
+        logger.debug(translate("Latest version: {latest_ver}", latest_ver=latest_ver))
 
     return latest_ver
 
@@ -173,7 +178,7 @@ def get_all_versions(version_manifest: dict, is_snapshot=False, include_all_type
 
     if len(all_vers) == 0:
         raise NoVersionFoundException(
-            "No version section available in version manifest."
+            translate("No version section available in version manifest.")
         )
 
     if not specified_type:
@@ -193,7 +198,10 @@ def get_all_versions(version_manifest: dict, is_snapshot=False, include_all_type
             filtered.append(ver)
 
     if len(filtered) == 0:
-        raise NoSpecifiedVersionKeyException("No version matches specified type: {}".format(target_type))
+        raise NoSpecifiedVersionKeyException(translate(
+            "No version matches specified type: {target_type}",
+            target_type=target_type,
+        ))
 
     return filtered
 
@@ -208,7 +216,7 @@ def get_available_version_types(version_manifest: dict) -> list:
 
     if len(all_vers) == 0:
         raise NoVersionFoundException(
-            "No version section available in version manifest."
+            translate("No version section available in version manifest.")
         )
 
     types = []
@@ -233,7 +241,7 @@ def get_specific_version_manifest_url(version_manifest: dict, version_id: str) -
 
     if len(versions) == 0:
         raise NoVersionFoundException(
-            "No version section available in version manifest."
+            translate("No version section available in version manifest.")
         )
 
     for version in versions:
@@ -242,13 +250,16 @@ def get_specific_version_manifest_url(version_manifest: dict, version_id: str) -
 
             if specific_ver_manifest_url is None:
                 raise VersionManifestFetchException(
-                    "Specific version manifest URL not available in version manifest."
+                    translate("Specific version manifest URL not available in version manifest.")
                 )
 
             return specific_ver_manifest_url
 
     raise NoSpecifiedVersionKeyException(
-        "Specified version {} manifest URL not available in version manifest.".format(version_id)
+        translate(
+            "Specified version {version_id} manifest URL not available in version manifest.",
+            version_id=version_id,
+        )
     )
 
 def get_specific_version_manifest_url_and_hash(version_manifest: dict, version_id: str) \
@@ -263,7 +274,7 @@ def get_specific_version_manifest_url_and_hash(version_manifest: dict, version_i
 
     if len(versions) == 0:
         raise NoVersionFoundException(
-            "No version section available in version manifest."
+            translate("No version section available in version manifest.")
         )
 
     for version in versions:
@@ -273,16 +284,19 @@ def get_specific_version_manifest_url_and_hash(version_manifest: dict, version_i
 
             if specific_ver_manifest_url is None:
                 raise VersionManifestFetchException(
-                    "Specific version manifest URL is None. Is the manifest URL or source correct?"
+                    translate("Specific version manifest URL is None. Is the manifest URL or source correct?")
                 )
 
             if specific_ver_manifest_hash is None:
-                logger.debug("Specific version manifest hash not available in version manifest.")
+                logger.debug(translate("Specific version manifest hash not available in version manifest."))
 
             return specific_ver_manifest_url, specific_ver_manifest_hash
 
     raise NoSpecifiedVersionKeyException(
-        "Specified version {} manifest URL not available in version manifest.".format(version_id)
+        translate(
+            "Specified version {version_id} manifest URL not available in version manifest.",
+            version_id=version_id,
+        )
     )
 
 
@@ -302,7 +316,7 @@ def fetch_specific_version_manifest(version_manifest: dict, spec_version: str) -
         r.raise_for_status()
     except requests.exceptions.RequestException as e:
         raise VersionManifestFetchException(
-            "Failed to fetch version manifest URL: {}\n{}".format(ver_url, e)
+            translate("Failed to fetch version manifest URL: {ver_url}\n{e}", ver_url=ver_url, e=e)
         )
 
     return r.content, sha1
@@ -345,32 +359,32 @@ def find_useful_part_in_specific_version_manifest(spec_version_manifest: dict,
 
     if not arguments and not legacy_game_args:
         raise VersionDataKeyNotFoundException(
-            "No version manifest available in version manifest. (\"arguments\" or \"minecraftArguments\")"
+            translate("No version manifest available in version manifest. (\"arguments\" or \"minecraftArguments\")")
         )
 
     if len(asset_index) == 0:
         raise VersionDataKeyNotFoundException(
-            "No asset index section available in version manifest. (\"assetIndex\")"
+            translate("No asset index section available in version manifest. (\"assetIndex\")")
         )
 
     if len(downloads) == 0:
         raise VersionDataKeyNotFoundException(
-            "No downloads section available in version manifest. (\"downloads\")"
+            translate("No downloads section available in version manifest. (\"downloads\")")
         )
 
     if len(java_version) == 0:
         raise VersionDataKeyNotFoundException(
-            "No java version section available in version manifest. (\"javaVersion\")"
+            translate("No java version section available in version manifest. (\"javaVersion\")")
         )
 
     if len(libraries) == 0:
         raise VersionDataKeyNotFoundException(
-            "No libraries section available in version manifest. (\"libraries\")"
+            translate("No libraries section available in version manifest. (\"libraries\")")
         )
 
     if main_class is None:
         raise VersionDataKeyNotFoundException(
-            "No main class section available in version manifest. (\"mainClass\")"
+            translate("No main class section available in version manifest. (\"mainClass\")")
         )
 
     return arguments, asset_index, downloads, java_version, libraries, main_class, legacy_game_args
@@ -389,7 +403,7 @@ def get_core_file_download_url_and_hash(version_manifest: dict, is_server: bool=
 
     if len(core_downloads) == 0:
         raise VersionDataKeyNotFoundException(
-            "No downloads section available in version manifest. (\"downloads\")"
+            translate("No downloads section available in version manifest. (\"downloads\")")
         )
 
     core_name = "client" if not is_server else "server"
@@ -397,7 +411,10 @@ def get_core_file_download_url_and_hash(version_manifest: dict, is_server: bool=
 
     if len(core_section) == 0:
         raise VersionDataKeyNotFoundException(
-            logger.debug("No target core section available in version manifest. Wants: {}".format(core_name))
+            logger.debug(translate(
+                "No target core section available in version manifest. Wants: {core_name}",
+                core_name=core_name,
+            ))
         )
 
     download_url = core_section.get("url", None)
@@ -405,12 +422,12 @@ def get_core_file_download_url_and_hash(version_manifest: dict, is_server: bool=
 
     if download_url is None:
         raise VersionDataKeyNotFoundException(
-            "Core file url is None.\n"
+            translate("Core file url is None.\n")
         )
 
     if sha1 is None:
         warnings.warn(
-            "Core file sha1 is None. This may cause security issues.\n"
+            translate("Core file sha1 is None. This may cause security issues.\n")
         )
 
     return download_url, sha1
@@ -423,7 +440,7 @@ def validate_version_manifest(data: dict, version_id: str | None = None) -> None
     :return:
     """
     if not isinstance(data, dict):
-        raise ValueError("Version manifest must be an object")
+        raise ValueError(translate("Version manifest must be an object"))
 
     if version_id is None:
         # Validate root manifest
@@ -434,11 +451,11 @@ def validate_version_manifest(data: dict, version_id: str | None = None) -> None
             or not isinstance(item.get("url"), str) or not item["url"]
             for item in versions
         ):
-            raise ValueError("Root manifest must contain a valid versions list")
+            raise ValueError(translate("Root manifest must contain a valid versions list"))
     elif (data.get("id") != version_id
           or not any(isinstance(data.get(key), str) and data[key] for key in ("mainClass", "inheritsFrom"))):
         # Validate specific version manifest
-        raise ValueError(f"Invalid manifest for version {version_id}")
+        raise ValueError(translate("Invalid manifest for version {version_id}", version_id=version_id))
 
 
 def save_version_manifest(manifest: dict | bytes, dest: Path, sha1: str | None=None) -> dict:
@@ -458,7 +475,7 @@ def save_version_manifest(manifest: dict | bytes, dest: Path, sha1: str | None=N
         data = json.loads(payload.decode("utf-8"))
 
         if not isinstance(data, dict):
-            raise ValueError("Version manifest must be an object")
+            raise ValueError(translate("Version manifest must be an object"))
 
         # Write manifest to temporary file and replace its path as destination
         with tempfile.NamedTemporaryFile(dir=dest.parent, prefix=dest.name + ".", suffix=".tmp", delete=False) as f:
@@ -479,7 +496,7 @@ def save_version_manifest(manifest: dict | bytes, dest: Path, sha1: str | None=N
     except Exception as e:
         logger.exception(e)
         raise VersionManifestSaveException(
-            "Error saving version manifest:\n{}".format(e)
+            translate("Error saving version manifest:\n{e}", e=e)
         ) from e
     finally:
         if temporary is not None:
@@ -510,7 +527,7 @@ def fetch_and_save_version_manifest(dest: Path, target_version: str=None, root_m
     parsed = json.loads(data.decode("utf-8")) if isinstance(data, bytes) else data
 
     if not isinstance(parsed, dict) or not isinstance(data, (bytes, dict)):
-        raise ValueError("Manifest is invalid after parsing or fetching.")
+        raise ValueError(translate("Manifest is invalid after parsing or fetching."))
 
     validate_version_manifest(parsed, target_version)
 
@@ -534,20 +551,20 @@ def download_core_file(manifest: dict, destination: Path, is_server=False, raise
 
     if verify_hash and sha1 is None and raise_for_null_hash:
         raise VersionDataKeyNotFoundException(
-            "Core file hash is missing. Enable \"raise_for_null_hash\" flag to ignore this exception.\n"
+            translate("Core file hash is missing. Enable \"raise_for_null_hash\" flag to ignore this exception.\n")
         )
     elif sha1 is None:
-        logger.warning("Client has no sha1.")
+        logger.warning(translate("Client has no sha1."))
 
     file = FileObject(destination, url=url, sha1=sha1)
 
     if destination.is_file() and (not verify_hash or file.verify("sha1", sha1)):
-        logger.info(f"Client existed and sha1 matches.")
+        logger.info(translate("Client existed and sha1 matches."))
     elif url is not None:
         download_file(file, progress_callback=progress_callback, verify_hash=verify_hash)
     elif not url:
         raise VersionDataKeyNotFoundException(
-            "Core file url is None. Unable to download it."
+            translate("Core file url is None. Unable to download it.")
         )
 
     return file
@@ -568,37 +585,49 @@ def check_core_file_exists_and_verify(manifest: dict, core_file_path: Path,
     _, _, downloads, _, _, _, _ = find_useful_part_in_specific_version_manifest(manifest)
 
     if not core_file_path.exists() or not core_file_path.is_file():
-        logger.warning(f"Core file \"{core_file_path.as_posix()}\" does not exist.")
+        logger.warning(translate(
+            "Core file \"{path}\" does not exist.",
+            path=core_file_path.as_posix(),
+        ))
         return False
 
     if not downloads:
         raise VersionDataKeyNotFoundException(
-            f"Section \"Downloads\" (Aka core file data) is missing in the manifest."
+            translate("Section \"Downloads\" (Aka core file data) is missing in the manifest.")
         )
 
     core_data = downloads.get("client" if not is_server else "server", {})
 
     if not core_data:
         raise VersionDataKeyNotFoundException(
-            f"Core file data is missing for {'server' if is_server else 'client'} in the manifest."
+            translate(
+                "Core file data is missing for {side} in the manifest.",
+                side='server' if is_server else 'client',
+            )
         )
 
     expected_hash = core_data.get(algorithm, None)
 
     if not expected_hash and hash_required:
         raise VersionDataKeyNotFoundException(
-            f"Hash is missing for {'server' if is_server else 'client'} in the manifest."
+            translate(
+                "Hash is missing for {side} in the manifest.",
+                side='server' if is_server else 'client',
+            )
         )
 
     core_file = FileObject(core_file_path)
 
     if algorithm not in SUPPORTED_HASH_ALGORITHMS:
         raise UnsupportedHashAlgorithmException(
-            f"Provided hash algorithm \"{algorithm}\" is not supported."
+            translate("Provided hash algorithm \"{algorithm}\" is not supported.", algorithm=algorithm)
         )
 
     if expected_hash and not core_file.verify(algorithm, expected_hash):
-        logger.warning(f"Core file \"{core_file_path.as_posix()}\" hash is different from manifest expected.")
+        logger.warning(translate(
+            "Core file \"{path}\" hash is different from manifest expected.",
+            path=core_file_path.as_posix(),
+        ))
         return False
 
     return True

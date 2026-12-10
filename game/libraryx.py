@@ -12,6 +12,8 @@ from .library import (convert_maven_version, parse_maven_coordinate, is_complete
 from .version_info import MOJANG_LIBRARIES_ENDPOINT
 from ..common.exception import VersionDataKeyNotFoundException, DependencyException
 
+from core_lib.i18n import translate
+
 logger = logging.getLogger("Launcher.CoreLib")
 
 
@@ -56,7 +58,7 @@ def normalize_library_to_common_struct(library: dict, default_maven_url: str | N
 
     if name is None:
         raise VersionDataKeyNotFoundException(
-            "Provided mod loader version manifest library does not contain key \"name\"."
+            translate("Provided mod loader version manifest library does not contain key \"name\".")
         )
 
     group, artifact, version, classifier, extension = parse_maven_coordinate(name,
@@ -120,7 +122,7 @@ def normalize_library_to_common_struct(library: dict, default_maven_url: str | N
         else:
             if not default_maven_url:
                 raise DependencyException(
-                    f"No download source for library {name!r}."
+                    translate("No download source for library {name!r}.", name=name)
                 )
 
             # Generate missing url
@@ -181,8 +183,11 @@ def compare_library_versions(left: str, right: str) -> int:
     numeric_version = r"[0-9]+(?:\.[0-9]+)*"
 
     if not (re.fullmatch(numeric_version, left) and re.fullmatch(numeric_version, right)):
-        raise DependencyException(f"Cannot compare library versions {left!r} and {right!r}."
-                                  f" Use PREFER_MOD_LIBRARY or PREFER_INHERITS_LIBRARY may solve this issue.")
+        raise DependencyException(translate(
+            "Cannot compare library versions {left!r} and {right!r}. Use PREFER_MOD_LIBRARY or "
+            "PREFER_INHERITS_LIBRARY may solve this issue.",
+            left=left, right=right,
+        ))
 
     left_parts = tuple(map(int, left.split(".")))
     right_parts = tuple(map(int, right.split(".")))
@@ -202,7 +207,7 @@ def deduplicate_libraries(libraries: list[dict], preference: LibraryPreference,
     for library in libraries:
         name: str | None = library.get("name")
         if not name:
-            raise DependencyException("Library is missing its name.")
+            raise DependencyException(translate("Library is missing its name."))
 
         group, artifact, version, classifier, extension = parse_maven_coordinate(name,
                                                                                  default_extension=default_extension)
@@ -217,7 +222,7 @@ def deduplicate_libraries(libraries: list[dict], preference: LibraryPreference,
 
         if previous is not None:
             logger.warning(
-                "Duplicate library: %s / %s",
+                translate("Duplicate library: %s / %s"),
                 previous["name"],
                 name,
             )

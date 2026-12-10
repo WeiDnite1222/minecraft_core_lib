@@ -13,6 +13,8 @@ from .version_info import (
     NATIVE_OLD_TO_NEW_ARCH
 )
 
+from core_lib.i18n import translate
+
 logger = logging.getLogger("Launcher.CoreLib")
 
 def parse_maven_coordinate(value: str, default_extension="jar"):
@@ -22,13 +24,13 @@ def parse_maven_coordinate(value: str, default_extension="jar"):
     parts = coordinate.split(":")
 
     if len(parts) not in (3, 4):
-        raise ValueError(f"Invalid maven coordinate {value}")
+        raise ValueError(translate("Invalid maven coordinate {value}", value=value))
 
     group, artifact, version = parts[:3]
     classifier = parts[3] if len(parts) == 4 else None
 
     if not group or not artifact or not version:
-        raise ValueError(f"Coordinate key can not be empty: {value!r}")
+        raise ValueError(translate("Coordinate key can not be empty: {value!r}", value=value))
 
     if not extension:
         extension = default_extension
@@ -41,11 +43,11 @@ def convert_maven_version(version: str, failback=None) -> tuple[int, int, int]:
         if len(items) >= 3:
             major, minor, patch = items[0], items[1], items[2]
             if len(items) > 3:
-                logger.debug(f"Found version tag: {".".join(items)}")
+                logger.debug(translate("Found version tag: {tag}", tag='.'.join(items)))
         elif len(items) == 2:
             major, minor, patch = 0, items[0], items[1]
         else:
-            raise ValueError(f"Unable to parse version: {version!r}")
+            raise ValueError(translate("Unable to parse version: {version!r}", version=version))
 
         return int(major), int(minor), int(patch)
     except ValueError:
@@ -127,7 +129,10 @@ def is_library_allowed(rules, platform_rule_name, platform_arch_type, platform_v
                     continue
             except re.error as exc:
                 logger.warning(
-                    f"Unsupported OS version regex {rule_version!r}: {exc}"
+                    translate(
+                        "Unsupported OS version regex {rule_version!r}: {exc}",
+                        rule_version=rule_version, exc=exc,
+                    )
                 )
                 continue
 
@@ -136,7 +141,7 @@ def is_library_allowed(rules, platform_rule_name, platform_arch_type, platform_v
         elif rule_action == "disallow":
             allowed = False
         else:
-            logger.warning(f"Unknown action {rule_action}\n")
+            logger.warning(translate("Unknown action {rule_action}\n", rule_action=rule_action))
 
     return allowed
 
@@ -177,7 +182,10 @@ def is_native_allowed(lib_name, platform_key_name, platform_arch_type,
 
     if match:
         native_key = match.group(1)
-        logger.debug(f"Found native key {native_key} in {lib_name}")
+        logger.debug(translate(
+            "Found native key {native_key} in {lib_name}",
+            native_key=native_key, lib_name=lib_name,
+        ))
 
         try:
             parts = native_key.split("-")
@@ -187,17 +195,28 @@ def is_native_allowed(lib_name, platform_key_name, platform_arch_type,
                 if unspecified_arch_policy == "universal":
                     arch_type = platform_arch_type
                     logger.debug(
-                        f"This native may for platform \"{native_os_name}\" (\"May\" for all architecture type)")
+                        translate(
+                            "This native may for platform \"{native_os_name}\" (\"May\" for all architecture "
+                            "type)",
+                            native_os_name=native_os_name,
+                        ))
                 else:
                     arch_type = unspecified_arch_policy
                     logger.debug(
-                        f"This native may for platform \"{native_os_name}\" and specific architecture type {unspecified_arch_policy}")
+                        translate(
+                            "This native may for platform \"{native_os_name}\" and specific architecture "
+                            "type {unspecified_arch_policy}",
+                            native_os_name=native_os_name, unspecified_arch_policy=unspecified_arch_policy,
+                        ))
 
             elif len(parts) == 3:  # With architecture type
                 native_os_name, arch_type = parts[1], parts[2]
-                logger.debug(f"This native may for platform \"{native_os_name}\" and architecture type \"{arch_type}\"")
+                logger.debug(translate(
+                    "This native may for platform \"{native_os_name}\" and architecture type \"{arch_type}\"",
+                    native_os_name=native_os_name, arch_type=arch_type,
+                ))
             else:
-                logger.warning("Unsupported native key '{}'".format(native_key))
+                logger.warning(translate("Unsupported native key '{native_key}'", native_key=native_key))
                 return False
 
             arch_type_converted = NATIVE_ARCH_KEY_MAP.get(arch_type, arch_type)
@@ -207,7 +226,7 @@ def is_native_allowed(lib_name, platform_key_name, platform_arch_type,
 
         except ValueError:
             logger.warning(
-                "Unsupported native key '{}'".format(native_key)
+                translate("Unsupported native key '{native_key}'", native_key=native_key)
             )
 
     return False
@@ -224,8 +243,10 @@ def is_legacy_native_allowed(natives, classifiers, platform_rule_name, platform_
 
     if unspecified_arch_policy not in valid_non_arch_values:
         raise ValueError(
-            f"Unsupported considered_non_arch: "
-            f"{unspecified_arch_policy!r}"
+            translate(
+                "Unsupported considered_non_arch: {unspecified_arch_policy!r}",
+                unspecified_arch_policy=unspecified_arch_policy,
+            )
         )
 
     classifier = natives.get(platform_rule_name)
@@ -236,7 +257,10 @@ def is_legacy_native_allowed(natives, classifiers, platform_rule_name, platform_
 
             if legacy_arch is None:
                 logger.warning(
-                    f"No legacy architecture mapping for {platform_arch_type}"
+                    translate(
+                        "No legacy architecture mapping for {platform_arch_type}",
+                        platform_arch_type=platform_arch_type,
+                    )
                 )
                 classifier = None
             else:
@@ -251,13 +275,13 @@ def is_legacy_native_allowed(natives, classifiers, platform_rule_name, platform_
     # classifiers-rule use NATIVE_OS_RULE_MAP
     if classifiers:
         logger.debug(
-            f"\nClassifiers: {json.dumps(classifiers, indent=4)}\n"
+            translate("\nClassifiers: {classifiers}\n", classifiers=json.dumps(classifiers, indent=4))
         )
 
         for native in classifiers.keys():
             data_raw = classifiers[native]
             data = json.dumps(classifiers[native], indent=4)
-            logger.debug(f"Contains native: {data}\n")
+            logger.debug(translate("Contains native: {data}\n", data=data))
 
             parts = native.split("-")
 
@@ -269,21 +293,32 @@ def is_legacy_native_allowed(natives, classifiers, platform_rule_name, platform_
                     universal = True
                     arch_type = platform_arch_type
                     logger.debug(
-                        f"This native may for platform \"{native_os_name}\" (\"May\" for all architecture type)")
+                        translate(
+                            "This native may for platform \"{native_os_name}\" (\"May\" for all architecture "
+                            "type)",
+                            native_os_name=native_os_name,
+                        ))
                 else:
                     arch_type = unspecified_arch_policy
                     logger.debug(
-                        f"This native may for platform \"{native_os_name}\" and specific architecture type {unspecified_arch_policy}")
+                        translate(
+                            "This native may for platform \"{native_os_name}\" and specific architecture "
+                            "type {unspecified_arch_policy}",
+                            native_os_name=native_os_name, unspecified_arch_policy=unspecified_arch_policy,
+                        ))
             elif len(parts) == 3:
                 native_os_name, arch_type = parts[1].lower(), parts[2].lower()
-                logger.debug(f"This native may for platform \"{native_os_name}\" and architecture type \"{arch_type}\"")
+                logger.debug(translate(
+                    "This native may for platform \"{native_os_name}\" and architecture type \"{arch_type}\"",
+                    native_os_name=native_os_name, arch_type=arch_type,
+                ))
             else:
-                logger.warning("Unsupported legacy native key '{}'".format(native))
+                logger.warning(translate("Unsupported legacy native key '{native}'", native=native))
                 continue
 
             arch_type_converted = NATIVE_OLD_TO_NEW_ARCH.get(str(arch_type), None) if not universal else None
             if not universal and arch_type_converted != platform_arch_type:
-                logger.warning("Unsupported legacy native architecture '{}'".format(native))
+                logger.warning(translate("Unsupported legacy native architecture '{native}'", native=native))
                 continue
 
             if native_os_name == platform_rule_name and (arch_type_converted == platform_arch_type or universal):
@@ -297,7 +332,10 @@ def generate_relative_path_by_maven_coordinate(maven_coordinate: str, extra=None
     parts = maven_coordinate.split(":")
 
     if len(parts) not in (3, 4):
-        logger.warning("Unsupported maven coordinate '{}'".format(maven_coordinate))
+        logger.warning(translate(
+            "Unsupported maven coordinate '{maven_coordinate}'",
+            maven_coordinate=maven_coordinate,
+        ))
         return None
 
     group, artifact, version = parts[:3]
@@ -326,7 +364,7 @@ def remove_duplicate_artifacts(artifacts: list[dict], ignore_null=False, compare
             continue
 
         if name is None or path is None:
-            logger.warning("Artifact '{}' has no name or path.".format(artifact))
+            logger.warning(translate("Artifact '{artifact}' has no name or path.", artifact=artifact))
 
         if (not ignore_null or name is not None) and compare_by_name:
             result.append(artifact)
@@ -355,14 +393,23 @@ def generate_formatted_artifact_with_name(lib_name, lib_artifact, libraries_endp
     artifact_new["name"] = lib_name
 
     if not artifact_new.get("path"):
-        logger.warning(f"Artifact {lib_name} missing relative path. Trying to generate new relative path...")
+        logger.warning(translate(
+            "Artifact {lib_name} missing relative path. Trying to generate new relative path...",
+            lib_name=lib_name,
+        ))
         if relative_args is None: relative_args = {}
         relative_path = generate_relative_path_by_maven_coordinate(lib_name, **relative_args)
         if relative_path:
             artifact_new["path"] = relative_path
-            logger.debug(f"Artifact {lib_name} relative path: {relative_path}")
+            logger.debug(translate(
+                "Artifact {lib_name} relative path: {relative_path}",
+                lib_name=lib_name, relative_path=relative_path,
+            ))
         else:
-            logger.error(f"Unable to generate new relative path for artifact {lib_name}")
+            logger.error(translate(
+                "Unable to generate new relative path for artifact {lib_name}",
+                lib_name=lib_name,
+            ))
             return None
 
     if not artifact_new.get("url") and artifact_new.get("path"):

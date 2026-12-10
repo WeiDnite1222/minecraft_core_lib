@@ -1,9 +1,26 @@
-__version__ = '0.2.1'
+__version__ = '0.2.2'
 __description__ = """
 Libraries for developing Python tools or applications for Minecraft.
 
 Some reference implementation are from bk_core.
 """
+PROJECT_URL = "https://github.com/WeiDnite1222/minecraft_core_lib"
+
+translations: dict[str, str | dict[str, str]] = {}
+
+
+def update_translations(trs: dict[str, str | dict[str, str]], *, replace: bool = False) -> None:
+    """Update the core catalog or replace it when switching languages."""
+    global translations
+    if replace:
+        translations = dict(trs)
+    else:
+        translations.update(trs)
+
+
+def get_translations() -> dict[str, str | dict[str, str]]:
+    return translations
+
 
 from .common.common import (
     DEFAULT_HASH_CHUNK_SIZE,
@@ -145,6 +162,7 @@ from .game.authentication import (
     MINECRAFT_LOGIN_URL,
     MINECRAFT_ENTITLEMENTS_URL,
     MINECRAFT_PROFILE_URL,
+    MSAuthenticationErrorSuggestions,
     auth_exception_handler,
     get_device_code,
     get_microsoft_token,
@@ -490,6 +508,7 @@ __all__ = [
     "MINECRAFT_LOGIN_URL",
     "MINECRAFT_ENTITLEMENTS_URL",
     "MINECRAFT_PROFILE_URL",
+    "MSAuthenticationErrorSuggestions",
     "auth_exception_handler",
     "get_device_code",
     "get_microsoft_token",
@@ -668,4 +687,7 @@ __all__ = [
     "collect_runtime_files",
     "post_process_runtime_dir",
     "download_java_runtimes",
+    "translations",
+    "update_translations",
+    "get_translations",
 ]

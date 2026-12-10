@@ -6,6 +6,8 @@ from PySide6.QtCore import QCoreApplication, QThread, QSize, Qt, QBuffer, QIODev
 from PySide6.QtGui import QScreen, QPixmap, QPainter, QPalette, QIcon, QColor, QImage, QImageReader
 from PySide6.QtWidgets import QMainWindow, QApplication, QWidget, QDialog
 
+from core_lib.i18n import translate
+
 
 def move_window_to_center(window: QMainWindow | QDialog) -> None:
     main_screen = QApplication.primaryScreen()
@@ -46,7 +48,7 @@ def recolor_pixmap(
     source = QPixmap(str(path))
 
     if source.isNull():
-        raise FileNotFoundError(f"Unable to load image: {path}")
+        raise FileNotFoundError(translate("Unable to load image: {path}", path=path))
 
     if color is None:
         color = QApplication.palette().color(
@@ -108,20 +110,20 @@ def data_url_to_qt_image(data_url: str) -> QImage:
     try:
         header, encoded_data = data_url.split(",", 1)
     except ValueError:
-        raise ValueError("Not a valid data url")
+        raise ValueError(translate("Not a valid data url"))
 
     if ";base64" not in header:
-        raise ValueError("Unsupported data url. Supported data urls are base64")
+        raise ValueError(translate("Unsupported data url. Supported data urls are base64"))
 
     try:
         image_data = base64.b64decode(encoded_data, validate=True)
     except ValueError as error:
-        raise ValueError("Invalid image data") from error
+        raise ValueError(translate("Invalid image data")) from error
 
     image = QImage.fromData(image_data)
 
     if image.isNull():
-        raise ValueError("Qt does not support this image")
+        raise ValueError(translate("Qt does not support this image"))
 
     return image
 
@@ -167,9 +169,9 @@ def prepare_profile_icon(path: Path) -> tuple[str, bool]:
     reader.setAutoTransform(True)
     image = reader.read()
     if image.isNull():
-        raise ValueError("Image format is not supported.")
+        raise ValueError(translate("Image format is not supported."))
     if image.width() != image.height() or image.width() < 128:
-        raise ValueError("Profile icons must be square and at least 128 x 128 pixels.")
+        raise ValueError(translate("Profile icons must be square and at least 128 x 128 pixels."))
     resized = image.width() > 128
     if resized:
         image = image.scaled(128, 128, Qt.AspectRatioMode.KeepAspectRatio,
@@ -177,7 +179,7 @@ def prepare_profile_icon(path: Path) -> tuple[str, bool]:
     buffer = QBuffer()
     buffer.open(QIODevice.OpenModeFlag.WriteOnly)
     if not image.save(buffer, "PNG"):
-        raise ValueError("Unable to encode profile icon.")
+        raise ValueError(translate("Unable to encode profile icon."))
     encoded = base64.b64encode(bytes(buffer.data())).decode("ascii")
     return f"data:image/png;base64,{encoded}", resized
 

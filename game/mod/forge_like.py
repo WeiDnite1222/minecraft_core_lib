@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from collections.abc import Mapping
 import requests
 
+from core_lib.i18n import translate
 from core_lib.common.common import FileObject, download_file
 from core_lib.common.exception import VersionManifestFetchException, NoSpecifiedVersionKeyException, \
     LoaderUnsupportedSpecificVersion, LoaderInstallError
@@ -52,40 +53,52 @@ def fetch_forge_versions(forge_metadata_url: str = FORGE_METADATA_URL, timeout: 
         r.raise_for_status()
     except requests.exceptions.Timeout as e:
         raise VersionManifestFetchException(
-            "Timeout while fetch from {}".format(forge_metadata_url)
+            translate("Timeout while fetch from {forge_metadata_url}", forge_metadata_url=forge_metadata_url)
         ) from e
     except requests.exceptions.ConnectionError as e:
         raise VersionManifestFetchException(
-            "Connection error while fetch from {}: {}".format(forge_metadata_url, e)
+            translate(
+                "Connection error while fetch from {forge_metadata_url}: {e}",
+                forge_metadata_url=forge_metadata_url, e=e,
+            )
         ) from e
     except requests.exceptions.HTTPError as e:
         status_code = e.response.status_code if e.response is not None else "unknown"
         raise VersionManifestFetchException(
-            "HTTP error while fetch from {}: HTTP Status: {}".format(forge_metadata_url, status_code)
+            translate(
+                "HTTP error while fetch from {forge_metadata_url}: HTTP Status: {status_code}",
+                forge_metadata_url=forge_metadata_url, status_code=status_code,
+            )
         ) from e
     except requests.exceptions.RequestException as e:
         raise VersionManifestFetchException(
-            "Request error while fetch from {}: {}".format(forge_metadata_url, e)
+            translate(
+                "Request error while fetch from {forge_metadata_url}: {e}",
+                forge_metadata_url=forge_metadata_url, e=e,
+            )
         ) from e
 
     try:
         root = ET.fromstring(r.content)
     except ET.ParseError as e:
         raise VersionManifestFetchException(
-            "XML decode error while fetch from {}: {}".format(forge_metadata_url, e)
+            translate(
+                "XML decode error while fetch from {forge_metadata_url}: {e}",
+                forge_metadata_url=forge_metadata_url, e=e,
+            )
         ) from e
 
     versioning = root.find("versioning")
 
     if versioning is None:
         raise NoSpecifiedVersionKeyException(
-            "Key \"Versioning\" not found in forge metadata"
+            translate("Key \"Versioning\" not found in forge metadata")
         )
 
     versions = versioning.find("versions")
     if versions is None:
         raise NoSpecifiedVersionKeyException(
-            "Key \"Versions\" not found or is empty in forge metadata"
+            translate("Key \"Versions\" not found or is empty in forge metadata")
         )
 
     found = []
@@ -94,14 +107,14 @@ def fetch_forge_versions(forge_metadata_url: str = FORGE_METADATA_URL, timeout: 
 
         if not ver_id:
             raise NoSpecifiedVersionKeyException(
-                "Found empty version ID in forge metadata"
+                translate("Found empty version ID in forge metadata")
             )
 
         found.append(ver_id)
 
     if not found:
         raise NoSpecifiedVersionKeyException(
-            "No version entries found in forge metadata"
+            translate("No version entries found in forge metadata")
         )
 
     return found
@@ -117,14 +130,14 @@ def split_forge_like_version(version: str, loader_name: Literal["forge", "neofor
     version = version.strip()
 
     if loader_name not in FORGE_LIKE_LOADERS:
-        raise ValueError(f"Unsupported loader: {loader_name!r}")
+        raise ValueError(translate("Unsupported loader: {loader_name!r}", loader_name=loader_name))
 
     # For forge and old neoforge version
     if loader_name == "forge" or version.startswith("1."):
         minecraft_version, separator, loader_version = version.partition("-")
 
         if not separator or not loader_version:
-            raise ValueError(f"Invalid loader version: {version!r}")
+            raise ValueError(translate("Invalid loader version: {version!r}", version=version))
 
         return minecraft_version, loader_version
     elif loader_name == "neoforge" and version.startswith("0."):
@@ -135,12 +148,12 @@ def split_forge_like_version(version: str, loader_name: Literal["forge", "neofor
             version,
         )
         if match is None:
-            raise ValueError(f"Unsupported special NeoForge version: {version!r}")
+            raise ValueError(translate("Unsupported special NeoForge version: {version!r}", version=version))
 
         return match["minecraft"], version
 
     if loader_name == "forge":
-        raise ValueError(f"Invalid Forge version: {version!r}")
+        raise ValueError(translate("Invalid Forge version: {version!r}", version=version))
 
     match = re.fullmatch(
         r"(?P<major>\d+)\.(?P<minor>\d+)\.(?P<patch>\d+)"
@@ -150,7 +163,7 @@ def split_forge_like_version(version: str, loader_name: Literal["forge", "neofor
         version,
     )
     if match is None:
-        raise ValueError(f"Unsupported NeoForge version: {version!r}")
+        raise ValueError(translate("Unsupported NeoForge version: {version!r}", version=version))
 
     major = int(match["major"])
     minor = int(match["minor"])
@@ -158,7 +171,7 @@ def split_forge_like_version(version: str, loader_name: Literal["forge", "neofor
 
     if match["build"] is None:
         if major >= 26:
-            raise ValueError("Calendar-based NeoForge requires four components")
+            raise ValueError(translate("Calendar-based NeoForge requires four components"))
 
         # Convert such as 21.1.x to 1.21.1 (x is loader patch version)
         minecraft_version = f"1.{major}"
@@ -210,11 +223,14 @@ def get_installer_coordinate(loader_version: str,
     version = loader_version.strip()
 
     if not version:
-        raise ValueError("Forge loader version must not be empty")
+        raise ValueError(translate("Forge loader version must not be empty"))
 
     if any(char.isspace() or char in ":@/\\"
            for char in version):
-        raise ValueError(f"Invalid Forge loader version: {loader_version!r}")
+        raise ValueError(translate(
+            "Invalid Forge loader version: {loader_version!r}",
+            loader_version=loader_version,
+        ))
 
     return f"{group}:{name}:{version}:installer"
 
@@ -256,10 +272,10 @@ def _read_json_object(path: Path) -> dict:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
-        raise ValueError(f"Unable to read installer JSON: {path}") from exc
+        raise ValueError(translate("Unable to read installer JSON: {path}", path=path)) from exc
 
     if not isinstance(data, dict):
-        raise ValueError(f"Installer JSON must contain an object: {path}")
+        raise ValueError(translate("Installer JSON must contain an object: {path}", path=path))
     return data
 
 
@@ -275,7 +291,7 @@ def parse_installer_metadata(extracted_dir: Path, *,
     """
     supported = FORGE_LIKE_LOADERS if support_loader_list is None else support_loader_list
     if loader_name not in supported or loader_name not in ("forge", "neoforge"):
-        raise ValueError(f"Unsupported loader name: {loader_name!r}")
+        raise ValueError(translate("Unsupported loader name: {loader_name!r}", loader_name=loader_name))
 
     # Validate the full Maven version. (If not supported, this will raise.)
     get_installer_coordinate(loader_version)
@@ -292,12 +308,12 @@ def parse_installer_metadata(extracted_dir: Path, *,
 
     manifest_entry = profile.get("json", "/version.json")
     if not isinstance(manifest_entry, str) or not manifest_entry.strip():
-        raise ValueError("Installer version JSON path must be a non-empty string")
+        raise ValueError(translate("Installer version JSON path must be a non-empty string"))
 
     # Leading slashes denote installer resources, not filesystem roots.
     manifest_path = (extracted_dir / manifest_entry.replace("\\", "/").lstrip("/")).resolve()
     if not manifest_path.is_relative_to(extracted_dir):
-        raise ValueError("Installer version JSON path escapes the extracted directory")
+        raise ValueError(translate("Installer version JSON path escapes the extracted directory"))
 
     if manifest_path.is_file():
         version_manifest = _read_json_object(manifest_path)
@@ -318,19 +334,19 @@ def parse_installer_metadata(extracted_dir: Path, *,
                 normalized.append(library)
             version_manifest["libraries"] = normalized
     else:
-        raise ValueError("Unsupported installer: no version JSON or versionInfo found")
+        raise ValueError(translate("Unsupported installer: no version JSON or versionInfo found"))
 
     # Check necessary key exists
     for key in ("id", "mainClass"):
         if not isinstance(version_manifest.get(key), str) or not version_manifest[key].strip():
-            raise ValueError(f"Installer version manifest is missing {key!r}")
+            raise ValueError(translate("Installer version manifest is missing {key!r}", key=key))
 
     minecraft_version = version_manifest.get("inheritsFrom") or profile.get("minecraft")
 
     if not isinstance(minecraft_version, str) or not minecraft_version.strip():
-        raise ValueError("Installer does not declare its Minecraft version")
+        raise ValueError(translate("Installer does not declare its Minecraft version"))
     if profile.get("minecraft") and profile["minecraft"] != minecraft_version:
-        raise ValueError("Installer and version manifest declare different Minecraft versions")
+        raise ValueError(translate("Installer and version manifest declare different Minecraft versions"))
 
     version_manifest["inheritsFrom"] = minecraft_version
     return LoaderInstallPlan(
@@ -386,7 +402,10 @@ def _extract_installer(installer_path: Path, extracted_dir: Path) -> None:
                     or not destination.is_relative_to(extracted_dir)
                     or stat.S_ISLNK(member.external_attr >> 16)
             ):
-                raise ValueError(f"Unsafe installer archive entry: {member.filename!r}")
+                raise ValueError(translate(
+                    "Unsafe installer archive entry: {filename!r}",
+                    filename=member.filename,
+                ))
 
             entries.append((member, destination))
 
@@ -421,19 +440,22 @@ def prepare_installer(loader_name: Literal["forge", "neoforge"],
     :return: Loader install plan.
     """
     temp_dir: Path | None = None
-    stage = "validate installer request"
+    stage = translate("validate installer request")
 
     try:
         if loader_name not in FORGE_LIKE_LOADERS:
-            raise ValueError(f"Unsupported loader: {loader_name!r}")
+            raise ValueError(translate("Unsupported loader: {loader_name!r}", loader_name=loader_name))
 
         # Validate version
         loader_version = loader_version.strip()
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+\-]*", loader_version):
-            raise ValueError(f"Invalid loader Maven version: {loader_version!r}")
+            raise ValueError(translate(
+                "Invalid loader Maven version: {loader_version!r}",
+                loader_version=loader_version,
+            ))
 
         if not isinstance(minecraft_version, str) or not minecraft_version.strip():
-            raise ValueError("Minecraft version must not be empty")
+            raise ValueError(translate("Minecraft version must not be empty"))
 
         # maven and install url
         if loader_name == "forge":
@@ -450,7 +472,7 @@ def prepare_installer(loader_name: Literal["forge", "neoforge"],
         )
 
         # Prepare working directory and installer download path
-        stage = "create installer workspace"
+        stage = translate("create installer workspace")
         working_dir = Path(working_dir).resolve()
         working_dir.mkdir(parents=True, exist_ok=True)
         temp_dir = Path(mkdtemp(prefix=f"{loader_name}-{loader_version}-", dir=working_dir)).resolve()
@@ -460,15 +482,15 @@ def prepare_installer(loader_name: Literal["forge", "neoforge"],
         extracted_dir.mkdir()
 
         # Download and extract installer
-        stage = "download installer"
+        stage = translate("download installer")
         file = FileObject(path=installer_path, url=url, sha1=expected_sha1)
         download_file(file, progress_callback=progress_callback, overwrite=True)
 
-        stage = "extract installer"
+        stage = translate("extract installer")
         _extract_installer(installer_path, extracted_dir)
 
         # Parse installer metadata and create plan
-        stage = "parse installer metadata"
+        stage = translate("parse installer metadata")
         plan = parse_installer_metadata(
             extracted_dir, installer_path=installer_path,
             loader_version=loader_version, loader_name=loader_name,
@@ -477,8 +499,12 @@ def prepare_installer(loader_name: Literal["forge", "neoforge"],
         # Check version
         if plan.minecraft_version != minecraft_version:
             raise ValueError(
-                f"Expected Minecraft version {minecraft_version}, but got {plan.minecraft_version} "
-                f"in {installer_path}."
+                translate(
+                    "Expected Minecraft version {expected}, but got {actual} in {installer_path}.",
+                    expected=minecraft_version,
+                    actual=plan.minecraft_version,
+                    installer_path=installer_path,
+                )
             )
 
         # Add flag to libraries that will be generated by forge processor
@@ -489,9 +515,12 @@ def prepare_installer(loader_name: Literal["forge", "neoforge"],
             try:
                 shutil.rmtree(temp_dir.as_posix())
             except OSError:
-                logger.warning("Unable to clean installer workspace %s", temp_dir, exc_info=True)
+                logger.warning(translate("Unable to clean installer workspace %s"), temp_dir, exc_info=True)
 
-        raise LoaderInstallError(f"Failed to {stage} for {loader_name}: {e}") from e
+        raise LoaderInstallError(translate(
+            "Failed to {stage} for {loader_name}: {e}",
+            stage=stage, loader_name=loader_name, e=e,
+        )) from e
 
 
 def _is_artifact_link(path: Path) -> bool:
@@ -508,16 +537,16 @@ def _checked_artifact_path(root: Path, relative: str) -> Path:
             or any(part in ("", ".", "..") or part.rstrip(". ") != part
                    or any(char in part for char in ':<>"|?*\0') for part in parts)
     ):
-        raise ValueError(f"Invalid artifact path: {relative!r}")
+        raise ValueError(translate("Invalid artifact path: {relative!r}", relative=relative))
 
     path = root
     for part in parts:
         path = path / part
         if _is_artifact_link(path):
-            raise ValueError(f"Artifact path contains a link: {path}")
+            raise ValueError(translate("Artifact path contains a link: {path}", path=path))
 
     if not path.resolve().is_relative_to(root):
-        raise ValueError(f"Artifact path escapes its root: {path}")
+        raise ValueError(translate("Artifact path escapes its root: {path}", path=path))
 
     return path
 
@@ -546,16 +575,16 @@ def copy_embedded_artifacts(install_plan: LoaderInstallPlan,
 
     try:
         if _is_artifact_link(source) or _is_artifact_link(destination):
-            raise ValueError("Artifact roots must not be links")
+            raise ValueError(translate("Artifact roots must not be links"))
 
         root = source.resolve()
         output_root = destination.resolve()
 
         if not root.is_dir():
-            raise ValueError(f"Installer extraction directory does not exist: {root}")
+            raise ValueError(translate("Installer extraction directory does not exist: {root}", root=root))
 
         if output_root.is_relative_to(root) or root.is_relative_to(output_root):
-            raise ValueError("Artifact source and destination roots must not overlap")
+            raise ValueError(translate("Artifact source and destination roots must not overlap"))
 
         # Build and validate the entire copy plan before changing any artifacts.
         artifacts: dict[Path, tuple[Path, str]] = {}
@@ -567,13 +596,19 @@ def copy_embedded_artifacts(install_plan: LoaderInstallPlan,
             destination = _checked_artifact_path(output_root, relative_destination)
 
             if not source.is_file():
-                raise ValueError(f"Declared embedded artifact is missing or not a file: {source}")
+                raise ValueError(translate(
+                    "Declared embedded artifact is missing or not a file: {source}",
+                    source=source,
+                ))
 
             digest = _artifact_sha256(source)
             previous = artifacts.get(destination)
 
             if previous is not None and previous[1] != digest:
-                raise ValueError(f"Conflicting embedded artifacts: {previous[0]} and {source}")
+                raise ValueError(translate(
+                    "Conflicting embedded artifacts: {previous_source} and {source}",
+                    previous_source=previous[0], source=source,
+                ))
 
             artifacts.setdefault(destination, (source, digest))
 
@@ -592,7 +627,10 @@ def copy_embedded_artifacts(install_plan: LoaderInstallPlan,
 
             if tree_root.exists():
                 if not tree_root.is_dir():
-                    raise ValueError(f"Embedded Maven root is not a directory: {tree_root}")
+                    raise ValueError(translate(
+                        "Embedded Maven root is not a directory: {tree_root}",
+                        tree_root=tree_root,
+                    ))
 
                 collect_tree(tree_root, tree_root)
 
@@ -601,11 +639,11 @@ def copy_embedded_artifacts(install_plan: LoaderInstallPlan,
             legacy = profile["install"]
 
             if not isinstance(legacy, dict):
-                raise ValueError("Legacy install metadata must be an object")
+                raise ValueError(translate("Legacy install metadata must be an object"))
 
             file_path, coordinate = legacy.get("filePath"), legacy.get("path")
             if not isinstance(file_path, str) or not isinstance(coordinate, str):
-                raise ValueError("Legacy install metadata requires filePath and path")
+                raise ValueError(translate("Legacy install metadata requires filePath and path"))
 
             group, artifact, version, classifier, extension = parse_maven_coordinate(coordinate)
 
@@ -613,7 +651,10 @@ def copy_embedded_artifacts(install_plan: LoaderInstallPlan,
             for component in (group, artifact, version, classifier, extension):
                 if component is not None:
                     if not component or any(char.isspace() or char in "/\\:@" for char in component):
-                        raise ValueError(f"Invalid legacy Maven coordinate: {coordinate!r}")
+                        raise ValueError(translate(
+                            "Invalid legacy Maven coordinate: {coordinate!r}",
+                            coordinate=coordinate,
+                        ))
 
             filename = generate_filename_from_maven_coordinate(
                 artifact, version, classifier=classifier, extension=extension,
@@ -638,7 +679,10 @@ def copy_embedded_artifacts(install_plan: LoaderInstallPlan,
 
                 shutil.copy2(source, temporary)
                 if _artifact_sha256(temporary) != digest:
-                    raise ValueError(f"Copied artifact hash does not match source: {source}")
+                    raise ValueError(translate(
+                        "Copied artifact hash does not match source: {source}",
+                        source=source,
+                    ))
 
                 temporary.replace(destination)
                 copied.append(destination)
@@ -648,7 +692,10 @@ def copy_embedded_artifacts(install_plan: LoaderInstallPlan,
         return copied
     except Exception as exc:
         raise LoaderInstallError(
-            f"Failed to copy embedded artifact from {source} to {destination}: {exc}"
+            translate(
+                "Failed to copy embedded artifact from {source} to {destination}: {exc}",
+                source=source, destination=destination, exc=exc,
+            )
         ) from exc
 
 
@@ -664,28 +711,28 @@ def collect_install_dependencies(install_plan: LoaderInstallPlan, libraries_dir:
     url...
     :return:
     """
-    context = "libraries root"
+    context = translate("libraries root")
     try:
         # Check libraries dir
         libraries_dir = Path(libraries_dir)
         if _is_artifact_link(libraries_dir):
-            raise ValueError("Libraries root must not be a link")
+            raise ValueError(translate("Libraries root must not be a link"))
 
         root = libraries_dir.resolve()
         if root.exists() and not root.is_dir():
-            raise ValueError("Libraries root must be a directory")
+            raise ValueError(translate("Libraries root must be a directory"))
 
         files: dict[Path, FileObject] = {}
 
         for source_name, manifest in (
-                ("version manifest", install_plan.version_manifest),
-                ("install profile", install_plan.install_profile),
+                (translate("version manifest"), install_plan.version_manifest),
+                (translate("install profile"), install_plan.install_profile),
         ):
             if manifest is None:
                 continue
 
             if not isinstance(manifest, dict):  # ignore invalid manifest
-                raise ValueError(f"{source_name} must be an object")
+                raise ValueError(translate("{source_name} must be an object", source_name=source_name))
 
             libraries = manifest.get("libraries")
             # Ignore invalid or empty
@@ -695,14 +742,14 @@ def collect_install_dependencies(install_plan: LoaderInstallPlan, libraries_dir:
                 continue
 
             if not isinstance(libraries, list):
-                raise ValueError(f"{source_name} libraries must be a list")
+                raise ValueError(translate("{source_name} libraries must be a list", source_name=source_name))
 
             for index, library in enumerate(libraries):
-                context = f"{source_name} library #{index}"
+                context = translate("{source_name} library #{index}", source_name=source_name, index=index)
                 if not isinstance(library, dict):
-                    raise ValueError("Library must be an object")
+                    raise ValueError(translate("Library must be an object"))
 
-                context += f" ({library.get('name', 'unnamed')})"
+                context = translate("{context} ({name})", context=context, name=library.get("name", translate("unnamed")))
 
                 # Get flag that sat by add_missing_url_flag_to_generated_after_install_libraries
                 ignore_missing_url = library.get(
@@ -710,7 +757,7 @@ def collect_install_dependencies(install_plan: LoaderInstallPlan, libraries_dir:
                     library.get("ignoreMissingUrl", False),
                 )
                 if not isinstance(ignore_missing_url, bool):
-                    raise ValueError("ignoreMissingURL must be a boolean")
+                    raise ValueError(translate("ignoreMissingURL must be a boolean"))
 
                 # Skip libraries that will be generated after installation
                 if ignore_missing_url:
@@ -722,11 +769,11 @@ def collect_install_dependencies(install_plan: LoaderInstallPlan, libraries_dir:
                     library = normalize_library_to_common_struct(library)
                 downloads = library.get("downloads")
                 if not isinstance(downloads, dict):
-                    raise ValueError("Library downloads must be an object")
+                    raise ValueError(translate("Library downloads must be an object"))
 
                 artifact = downloads.get("artifact")
                 if not isinstance(artifact, dict):
-                    raise ValueError("Library downloads.artifact must be an object")
+                    raise ValueError(translate("Library downloads.artifact must be an object"))
 
                 url = artifact.get("url")
                 if (
@@ -734,7 +781,7 @@ def collect_install_dependencies(install_plan: LoaderInstallPlan, libraries_dir:
                         or any(char.isspace() or ord(char) < 32 or ord(char) == 127 for char in url)
                         or "\\" in url
                 ):
-                    raise ValueError("Artifact URL must be a non-empty HTTP(S) URL without whitespace")
+                    raise ValueError(translate("Artifact URL must be a non-empty HTTP(S) URL without whitespace"))
 
                 # Not sure if this will be triggered in the daily use?
                 # Check protocol, fragment, credentials, path
@@ -744,39 +791,42 @@ def collect_install_dependencies(install_plan: LoaderInstallPlan, libraries_dir:
                         or parsed.username is not None or parsed.password is not None
                         or parsed.fragment
                 ):
-                    raise ValueError("Artifact URL requires an HTTP(S) host and no credentials or fragment")
+                    raise ValueError(translate("Artifact URL requires an HTTP(S) host and no credentials or fragment"))
 
                 # Accessing port also rejects non-numeric and out-of-range values.
                 if parsed.port is not None and parsed.port == 0:
-                    raise ValueError("Artifact URL port must be between 1 and 65535")
+                    raise ValueError(translate("Artifact URL port must be between 1 and 65535"))
 
                 # Check sha1
                 sha1 = artifact.get("sha1")
                 if sha1 is not None:
                     if not isinstance(sha1, str) or not re.fullmatch(r"[0-9a-fA-F]{40}", sha1):
-                        raise ValueError("Artifact SHA-1 must contain exactly 40 hexadecimal characters")
+                        raise ValueError(translate("Artifact SHA-1 must contain exactly 40 hexadecimal characters"))
 
                     sha1 = sha1.lower()
 
                 # Check path
                 path = artifact.get("path")
                 if not isinstance(path, str) or not path:
-                    raise ValueError("Artifact path must be a non-empty relative string")
+                    raise ValueError(translate("Artifact path must be a non-empty relative string"))
 
                 if any(ord(char) < 32 or ord(char) == 127 for char in path):
-                    raise ValueError("Artifact path must not contain control characters")
+                    raise ValueError(translate("Artifact path must not contain control characters"))
 
                 reserved_names = {"CON", "PRN", "AUX", "NUL"} | {
                     f"{prefix}{number}" for prefix in ("COM", "LPT") for number in range(1, 10)
                 }
                 if any(part.split(".", 1)[0].upper() in reserved_names
                        for part in path.replace("\\", "/").split("/")):
-                    raise ValueError("Artifact path must not use Windows device names")
+                    raise ValueError(translate("Artifact path must not use Windows device names"))
 
                 # Check destination
                 destination = _checked_artifact_path(root, path)
                 if destination.exists() and not destination.is_file():
-                    raise ValueError(f"Artifact destination is not a file: {destination}")
+                    raise ValueError(translate(
+                        "Artifact destination is not a file: {destination}",
+                        destination=destination,
+                    ))
 
                 previous = files.get(destination)
                 if previous is not None:
@@ -784,7 +834,10 @@ def collect_install_dependencies(install_plan: LoaderInstallPlan, libraries_dir:
                             previous.expected_sha1 is not None and sha1 is not None
                             and previous.expected_sha1 != sha1
                     ):
-                        raise ValueError(f"Conflicting download metadata for {destination}")
+                        raise ValueError(translate(
+                            "Conflicting download metadata for {destination}",
+                            destination=destination,
+                        ))
 
                     if previous.expected_sha1 is None:
                         previous.expected_sha1 = sha1
@@ -794,14 +847,17 @@ def collect_install_dependencies(install_plan: LoaderInstallPlan, libraries_dir:
                 files[destination] = FileObject(url=url, sha1=sha1, path=destination)
         return list(files.values())
     except Exception as exc:
-        raise LoaderInstallError(f"Invalid install dependency in {context}: {exc}") from exc
+        raise LoaderInstallError(translate(
+            "Invalid install dependency in {context}: {exc}",
+            context=context, exc=exc,
+        )) from exc
 
 def resolve_processor_value(value: str, *, variables: Mapping[str, str], libraries_dir: Path) -> str:
     """
     Resolve one processor argument, output path, or output hash.
     """
     if not isinstance(value, str):
-        raise LoaderInstallError("Processor value must be a string")
+        raise LoaderInstallError(translate("Processor value must be a string"))
 
     # Quoted values are literals, not paths.
     if value.startswith("'") and value.endswith("'") and len(value) >= 2:
@@ -810,11 +866,11 @@ def resolve_processor_value(value: str, *, variables: Mapping[str, str], librari
     def replace_variable(match: re.Match) -> str:
         key = match.group(1)
         if key not in variables:
-            raise LoaderInstallError(f"Unknown processor variable: {key}")
+            raise LoaderInstallError(translate("Unknown processor variable: {key}", key=key))
 
         replacement = variables[key]
         if not isinstance(replacement, str):
-            raise LoaderInstallError(f"Invalid processor variable: {key}")
+            raise LoaderInstallError(translate("Invalid processor variable: {key}", key=key))
 
         return replacement
 
@@ -822,7 +878,7 @@ def resolve_processor_value(value: str, *, variables: Mapping[str, str], librari
     unmatched = token_pattern.sub("", value)
     if "{" in unmatched or "}" in unmatched:
         raise LoaderInstallError(
-            f"Malformed processor value: {value!r}"
+            translate("Malformed processor value: {value!r}", value=value)
         )
     resolved = token_pattern.sub(replace_variable, value)
 
@@ -845,12 +901,12 @@ def resolve_processor_value(value: str, *, variables: Mapping[str, str], librari
             )
             root = Path(libraries_dir)
             if _is_artifact_link(root):
-                raise ValueError("Libraries root must not be a link")
+                raise ValueError(translate("Libraries root must not be a link"))
 
             return str(_checked_artifact_path(root.resolve(), relative_path))
         except (ValueError, OSError) as exc:
             raise LoaderInstallError(
-                f"Invalid processor artifact: {coordinate!r}"
+                translate("Invalid processor artifact: {coordinate!r}", coordinate=coordinate)
             ) from exc
 
     return resolved
@@ -874,11 +930,11 @@ def run_processors(install_plan: LoaderInstallPlan, libraries_dir: Path, *,
     :param progress_callback: Optional callback for progress updates
     :param timeout: Optional timeout for the processor run
     """
-    context = "processor configuration"
+    context = translate("processor configuration")
 
     try:
         if not isinstance(install_plan.version_manifest, dict):
-            raise ValueError("Version manifest must be an object")
+            raise ValueError(translate("Version manifest must be an object"))
 
         install_plan.version_manifest.pop("forgeInstall", None)
         libraries_dir = _processor_root(libraries_dir)
@@ -893,7 +949,10 @@ def run_processors(install_plan: LoaderInstallPlan, libraries_dir: Path, *,
 
         tracked: dict[Path, str | None] = {}
         for index, processor in enumerate(processors, start=1):
-            context = f"client processor {index}/{len(processors)} ({processor.get('jar')})"
+            context = translate(
+                "client processor {index}/{total} ({jar})",
+                index=index, total=len(processors), jar=processor.get("jar"),
+            )
             outputs = _processor_outputs(processor, variables, libraries_dir)
 
             # Later processors may overwrite earlier intermediates.
@@ -902,30 +961,39 @@ def run_processors(install_plan: LoaderInstallPlan, libraries_dir: Path, *,
             # Only declared, hash-verified outputs provide a safe cache hit.
             if outputs and all(sha1 is not None and _valid_installed_file(path, sha1)
                                for path, sha1 in outputs.items()):
-                logger.info("Skipping cached %s", context)
+                logger.info(translate("Skipping cached %s"), context)
             else:
                 if not java_path.is_file():
-                    raise ValueError(f"Java executable does not exist: {java_path}")
+                    raise ValueError(translate(
+                        "Java executable does not exist: {java_path}",
+                        java_path=java_path,
+                    ))
 
                 if not _valid_installed_file(minecraft_jar):
-                    raise ValueError(f"Minecraft client JAR is missing or invalid: {minecraft_jar}")
+                    raise ValueError(translate(
+                        "Minecraft client JAR is missing or invalid: {minecraft_jar}",
+                        minecraft_jar=minecraft_jar,
+                    ))
 
                 jar_raw: str | None = processor.get("jar") # processor maven address
 
                 if not jar_raw:
-                    raise ValueError("Processor missing key \"jar\" (Aka processor maven address)")
+                    raise ValueError(translate("Processor missing key \"jar\" (Aka processor maven address)"))
 
                 jar = _processor_artifact(jar_raw, libraries_dir)
                 classpath = processor.get("classpath", [])
                 if not isinstance(classpath, list):
-                    raise ValueError("Processor classpath must be a list")
+                    raise ValueError(translate("Processor classpath must be a list"))
 
                 # Append processor dependencies (including itself)
                 dependencies = [jar] + [_processor_artifact(item, libraries_dir) for item in classpath]
                 dependencies = list(dict.fromkeys(dependencies))
                 for dependency in dependencies:
                     if not _valid_installed_file(dependency):
-                        raise ValueError(f"Processor dependency is missing or invalid: {dependency}")
+                        raise ValueError(translate(
+                            "Processor dependency is missing or invalid: {dependency}",
+                            dependency=dependency,
+                        ))
 
                 # Get processor arguments
                 args = _processor_args(processor, variables, libraries_dir)
@@ -939,7 +1007,7 @@ def run_processors(install_plan: LoaderInstallPlan, libraries_dir: Path, *,
                            _jar_main_class(jar), *args]
 
                 # Run processor
-                logger.info("Running %s: %s", context, command)
+                logger.info(translate("Running %s: %s"), context, command)
                 completed = subprocess.run(
                     command, cwd=minecraft_root, capture_output=True, text=True,
                     encoding="utf-8", errors="replace", timeout=timeout,
@@ -947,22 +1015,28 @@ def run_processors(install_plan: LoaderInstallPlan, libraries_dir: Path, *,
                 )
 
                 if completed.stdout:
-                    logger.info("%s stdout:\n%s", context, completed.stdout)
+                    logger.info(translate("%s stdout:\n%s"), context, completed.stdout)
 
                 if completed.stderr:
-                    logger.warning("%s stderr:\n%s", context, completed.stderr)
+                    logger.warning(translate("%s stderr:\n%s"), context, completed.stderr)
 
                 if completed.returncode != 0:
                     raise ValueError(
-                        f"Processor exited with code {completed.returncode}: "
-                        f"{(completed.stderr or completed.stdout or '')[-2000:]}"
+                        translate(
+                            "Processor exited with code {returncode}: {output}",
+                            returncode=completed.returncode,
+                            output=(completed.stderr or completed.stdout or '')[-2000:],
+                        )
                     )
 
                 # Check output files
                 for output, sha1 in outputs.items():
                     _checked_artifact_path(libraries_dir, output.relative_to(libraries_dir).as_posix())
                     if not _valid_installed_file(output, sha1):
-                        raise ValueError(f"Processor output is missing, corrupt or has the wrong hash: {output}")
+                        raise ValueError(translate(
+                            "Processor output is missing, corrupt or has the wrong hash: {output}",
+                            output=output,
+                        ))
 
             if progress_callback is not None:
                 progress_callback(context, index / len(processors) * 100)
@@ -970,7 +1044,10 @@ def run_processors(install_plan: LoaderInstallPlan, libraries_dir: Path, *,
         # Includes embedded/legacy artifacts and generated runtime libraries.
         for path, sha1, size in _generated_libraries(install_plan.version_manifest, libraries_dir):
             if not _valid_installed_file(path, sha1, size):
-                raise ValueError(f"Required installed artifact is missing or invalid: {path}")
+                raise ValueError(translate(
+                    "Required installed artifact is missing or invalid: {path}",
+                    path=path,
+                ))
             tracked[path] = sha1
 
         records = []
@@ -978,7 +1055,10 @@ def run_processors(install_plan: LoaderInstallPlan, libraries_dir: Path, *,
             _checked_artifact_path(libraries_dir, path.relative_to(libraries_dir).as_posix())
 
             if not _valid_installed_file(path, tracked[path]):
-                raise ValueError(f"Installed processor artifact is missing or invalid: {path}")
+                raise ValueError(translate(
+                    "Installed processor artifact is missing or invalid: {path}",
+                    path=path,
+                ))
 
             records.append({
                 "path": path.relative_to(libraries_dir).as_posix(),
@@ -991,14 +1071,17 @@ def run_processors(install_plan: LoaderInstallPlan, libraries_dir: Path, *,
             "minecraftVersion": install_plan.minecraft_version, "outputs": records,
         }
     except Exception as exc:
-        raise LoaderInstallError(f"Failed to run {context}: {exc}") from exc
+        raise LoaderInstallError(translate(
+            "Failed to run {context}: {exc}",
+            context=context, exc=exc,
+        )) from exc
 
 
 def _processor_root(path: Path) -> Path:
     path = Path(path)
 
     if _is_artifact_link(path):
-        raise ValueError(f"Processor root must not be a link: {path}")
+        raise ValueError(translate("Processor root must not be a link: {path}", path=path))
 
     return path.resolve()
 
@@ -1008,21 +1091,21 @@ def _client_processors(profile: dict | None) -> list[dict]:
         return []
 
     if not isinstance(profile, dict):
-        raise ValueError("Install profile must be an object")
+        raise ValueError(translate("Install profile must be an object"))
 
     processors = profile.get("processors", [])
     if not isinstance(processors, list):
-        raise ValueError("Processors must be a list")
+        raise ValueError(translate("Processors must be a list"))
 
     selected = []
     for processor in processors:
         if not isinstance(processor, dict):
-            raise ValueError("Processor must be an object")
+            raise ValueError(translate("Processor must be an object"))
 
         sides = processor.get("sides")
         if sides is not None and (not isinstance(sides, list) or
                                   not all(isinstance(side, str) for side in sides)):
-            raise ValueError("Processor sides must be a list of strings")
+            raise ValueError(translate("Processor sides must be a list of strings"))
 
         if sides is None or "client" in sides:
             selected.append(processor)
@@ -1038,7 +1121,7 @@ def build_processor_variables(install_plan: LoaderInstallPlan, libraries_dir: Pa
     data = (install_plan.install_profile or {}).get("data", {})
 
     if not isinstance(data, dict):
-        raise LoaderInstallError("Processor data must be an object")
+        raise LoaderInstallError(translate("Processor data must be an object"))
 
     reserved = {"SIDE", "MINECRAFT_JAR", "MINECRAFT_VERSION", "ROOT", "INSTALLER", "LIBRARY_DIR"} # necessary variable
     # that used by processor
@@ -1048,11 +1131,11 @@ def build_processor_variables(install_plan: LoaderInstallPlan, libraries_dir: Pa
             continue
 
         if not isinstance(key, str) or not isinstance(entry, dict):
-            raise LoaderInstallError(f"Invalid processor data entry: {key!r}")
+            raise LoaderInstallError(translate("Invalid processor data entry: {key!r}", key=key))
 
         value = entry.get("client")
         if not isinstance(value, str) or not value:
-            raise LoaderInstallError(f"Processor data has no client value: {key}")
+            raise LoaderInstallError(translate("Processor data has no client value: {key}", key=key))
         if (value.startswith("[") and value.endswith("]")) or (
             value.startswith("'") and value.endswith("'")
         ):
@@ -1061,7 +1144,10 @@ def build_processor_variables(install_plan: LoaderInstallPlan, libraries_dir: Pa
             root = _processor_root(install_plan.extracted_dir)
             resource = _checked_artifact_path(root, value.lstrip("/"))
             if not resource.is_file():
-                raise LoaderInstallError(f"Installer data resource is missing: {resource}")
+                raise LoaderInstallError(translate(
+                    "Installer data resource is missing: {resource}",
+                    resource=resource,
+                ))
             variables[key] = str(resource)
 
     variables.update({
@@ -1076,7 +1162,7 @@ def build_processor_variables(install_plan: LoaderInstallPlan, libraries_dir: Pa
 
 def _processor_artifact(coordinate: str, libraries_dir: Path) -> Path:
     if not isinstance(coordinate, str) or not coordinate or any(char in coordinate for char in "[]{}"):
-        raise ValueError(f"Invalid processor artifact: {coordinate!r}")
+        raise ValueError(translate("Invalid processor artifact: {coordinate!r}", coordinate=coordinate))
 
     return Path(resolve_processor_value(f"[{coordinate}]", variables={}, libraries_dir=libraries_dir))
 
@@ -1084,11 +1170,11 @@ def _processor_artifact(coordinate: str, libraries_dir: Path) -> Path:
 def _processor_args(processor: dict, variables: Mapping[str, str], libraries_dir: Path) -> list[str]:
     args = processor.get("args", [])
     if not isinstance(args, list):
-        raise ValueError("Processor args must be a list")
+        raise ValueError(translate("Processor args must be a list"))
 
     result = [resolve_processor_value(arg, variables=variables, libraries_dir=libraries_dir) for arg in args]
     if any("\0" in arg for arg in result):
-        raise ValueError("Processor args must not contain NUL")
+        raise ValueError(translate("Processor args must not contain NUL"))
 
     return result
 
@@ -1096,7 +1182,7 @@ def _processor_args(processor: dict, variables: Mapping[str, str], libraries_dir
 def _processor_output_path(value: str, libraries_dir: Path) -> Path:
     path = Path(value)
     if not path.is_absolute() or not path.is_relative_to(libraries_dir):
-        raise ValueError(f"Processor output must be under libraries: {value}")
+        raise ValueError(translate("Processor output must be under libraries: {value}", value=value))
 
     return _checked_artifact_path(libraries_dir, path.relative_to(libraries_dir).as_posix())
 
@@ -1112,7 +1198,7 @@ def _processor_outputs(processor: dict, variables: Mapping[str, str],
     """
     raw = processor.get("outputs", {})
     if not isinstance(raw, dict):
-        raise ValueError("Processor outputs must be an object")
+        raise ValueError(translate("Processor outputs must be an object"))
 
     outputs = {}
     for key, value in raw.items():
@@ -1122,10 +1208,10 @@ def _processor_outputs(processor: dict, variables: Mapping[str, str],
         sha1 = resolve_processor_value(value, variables=variables, libraries_dir=libraries_dir)
 
         if re.fullmatch(r"[0-9a-fA-F]{40}", sha1) is None:
-            raise ValueError(f"Invalid processor output SHA-1: {sha1!r}")
+            raise ValueError(translate("Invalid processor output SHA-1: {sha1!r}", sha1=sha1))
 
         if path in outputs and outputs[path] != sha1.lower():
-            raise ValueError(f"Conflicting processor output hashes: {path}")
+            raise ValueError(translate("Conflicting processor output hashes: {path}", path=path))
 
         outputs[path] = sha1.lower()
 
@@ -1137,7 +1223,7 @@ def _processor_outputs(processor: dict, variables: Mapping[str, str],
 
         if arg in ("--output", "--out-jar"):
             if index + 1 >= len(args):
-                raise ValueError(f"Missing value for processor argument {arg}")
+                raise ValueError(translate("Missing value for processor argument {arg}", arg=arg))
             value = args[index + 1]
         elif arg.startswith(("--output=", "--out-jar=")):
             value = arg.partition("=")[2]
@@ -1163,7 +1249,7 @@ def _jar_main_class(path: Path) -> str:
             if re.fullmatch(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*", value):
                 return value
 
-    raise ValueError(f"Processor JAR has no valid Main-Class: {path}")
+    raise ValueError(translate("Processor JAR has no valid Main-Class: {path}", path=path))
 
 
 def _valid_installed_file(path: Path, sha1: str | None = None, size: int | None = None) -> bool:
@@ -1192,14 +1278,14 @@ def _valid_installed_file(path: Path, sha1: str | None = None, size: int | None 
 def _generated_libraries(manifest: dict, libraries_dir: Path) -> list[tuple[Path, str | None, int | None]]:
     libraries = manifest.get("libraries", [])
     if not isinstance(libraries, list) or not all(isinstance(item, dict) for item in libraries):
-        raise ValueError("Manifest libraries must be a list of objects")
+        raise ValueError(translate("Manifest libraries must be a list of objects"))
 
     generated = []
     for library in filter_platform_libraries(libraries):
         artifact = (library.get("downloads") or {}).get("artifact") or {}
 
         if not isinstance(artifact, dict):
-            raise ValueError("Library artifact must be an object")
+            raise ValueError(translate("Library artifact must be an object"))
         if not (library.get("ignoreMissingURL") or library.get("ignoreMissingUrl")) and (
             artifact.get("url") or library.get("url")
         ):
@@ -1208,13 +1294,13 @@ def _generated_libraries(manifest: dict, libraries_dir: Path) -> list[tuple[Path
         relative = artifact.get("path")
         if relative is not None:
             if not isinstance(relative, str):
-                raise ValueError("Library path must be a string")
+                raise ValueError(translate("Library path must be a string"))
             path = _checked_artifact_path(libraries_dir, relative)
         else:
             name: str | None = library.get("name")
 
             if not name:
-                raise ValueError("Library name is missing: {}".format(library))
+                raise ValueError(translate("Library name is missing: {library}", library=library))
 
             path = _processor_artifact(name, libraries_dir)
 
@@ -1236,7 +1322,7 @@ def check_forge_dependencies(version_manifest: dict, libraries_dir: Path) -> boo
         generated = _generated_libraries(version_manifest, libraries_dir)
         for path, sha1, size in generated:
             if not _valid_installed_file(path, sha1, size):
-                logger.info("Forge installation needs repair: %s", path)
+                logger.info(translate("Forge installation needs repair: %s"), path)
                 return False
 
         receipt = version_manifest.get("forgeInstall")
@@ -1264,10 +1350,10 @@ def check_forge_dependencies(version_manifest: dict, libraries_dir: Path) -> boo
             # Verify installed file that generated by processor
             if (not isinstance(output.get("sha1"), str) or "size" not in output
                 or not _valid_installed_file(path, output["sha1"], output["size"])):
-                logger.info("Forge processor output needs repair: %s", path)
+                logger.info(translate("Forge processor output needs repair: %s"), path)
                 return False
 
         return True
     except (OSError, ValueError, TypeError, AttributeError, LoaderInstallError) as exc:
-        logger.warning("Unable to validate Forge installation: %s", exc)
+        logger.warning(translate("Unable to validate Forge installation: %s"), exc)
         return False

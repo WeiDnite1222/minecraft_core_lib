@@ -2,6 +2,7 @@ import logging
 from copy import deepcopy
 import shlex
 
+from core_lib.i18n import translate
 from core_lib.common.exception import VersionDataKeyNotFoundException, DependencyException
 from core_lib.game.library import parse_maven_coordinate, generate_repo_url, \
     is_complete_maven_url, filter_platform_libraries
@@ -47,32 +48,35 @@ def find_useful_part_in_mod_version_manifest(mod_version_manifest: dict):
 
     if not ver_id:
         raise VersionDataKeyNotFoundException(
-            "Provided mod loader version manifest does not contain key \"id\"."
+            translate("Provided mod loader version manifest does not contain key \"id\".")
         )
 
     if not ver_type:
         raise VersionDataKeyNotFoundException(
-            "Provided mod loader version manifest does not contain key \"type\"."
+            translate("Provided mod loader version manifest does not contain key \"type\".")
         )
 
     if not inherits_from:
         raise VersionDataKeyNotFoundException(
-            "Provided mod loader version manifest does not contain key \"inheritsFrom\"."
+            translate("Provided mod loader version manifest does not contain key \"inheritsFrom\".")
         )
 
     if not main_class:
         raise VersionDataKeyNotFoundException(
-            "Provided mod loader version manifest does not contain key \"mainClass\"."
+            translate("Provided mod loader version manifest does not contain key \"mainClass\".")
         )
 
     if not arguments and not old_arguments:
         raise VersionDataKeyNotFoundException(
-            "Provided mod loader version manifest does not contain key \"arguments\" or \"minecraftArguments\"."
+            translate(
+                "Provided mod loader version manifest does not contain key \"arguments\" or "
+                "\"minecraftArguments\".",
+            )
         )
 
     if not libraries:
         raise VersionDataKeyNotFoundException(
-            "Provided mod loader version manifest does not contain key \"libraries\"."
+            translate("Provided mod loader version manifest does not contain key \"libraries\".")
         )
 
     return {
@@ -178,7 +182,7 @@ def merge_necessary_dependencies(inherits_libraries: list, mod_libraries: list, 
 
         if not name:
             raise DependencyException(
-                "Provided inherited library does not contain key \"name\"."
+                translate("Provided inherited library does not contain key \"name\".")
             )
 
         group, artifact, version_raw, classifier, extension = parse_maven_coordinate(name, default_extension=default_extension)
@@ -215,7 +219,7 @@ def merge_necessary_dependencies(inherits_libraries: list, mod_libraries: list, 
             }
             inherits[lib_key]["sourceFrom"] = "official"
         else:
-            logger.warning("Duplicate library: {}".format(name))
+            logger.warning(translate("Duplicate library: {name}", name=name))
 
     for mod_library in mod_libraries:
         name = mod_library.get("name", None)
@@ -223,7 +227,7 @@ def merge_necessary_dependencies(inherits_libraries: list, mod_libraries: list, 
 
         if not name:
             raise DependencyException(
-                "Provided mod library does not contain key \"name\"."
+                translate("Provided mod library does not contain key \"name\".")
             )
 
         # ver_converted, extra = convert_maven_version_with_extra(version_raw)
@@ -263,7 +267,10 @@ def merge_necessary_dependencies(inherits_libraries: list, mod_libraries: list, 
 
             if found_lib_ver is None:
                 raise DependencyException(
-                    "Unable to convert mod library version {} to tuple".format(found_lib["versionRaw"])
+                    translate(
+                        "Unable to convert mod library version {version} to tuple",
+                        version=found_lib['versionRaw'],
+                    )
                 )
 
             if preference  in (PREFER_MOD_LIBRARY, PREFER_INHERITS_LIBRARY,):
@@ -296,7 +303,7 @@ def merge_necessary_dependencies(inherits_libraries: list, mod_libraries: list, 
 
         if not artifact_url and not library.get("url") and not endpoint and not ignore_missing_url:
             raise DependencyException(
-                f"No download source for library {library['name']!r}."
+                translate("No download source for library {name!r}.", name=library['name'])
             )
 
         library_normalized = normalize_library_to_common_struct(
@@ -361,7 +368,7 @@ def merge_manifest(inherits_version_manifest: dict, mod_version_manifest: dict, 
 
     if not inherits_libraries or not mod_libraries:
         raise VersionDataKeyNotFoundException(
-            "Inherited (or mod) version manifest does not contain key \"libraries\"."
+            translate("Inherited (or mod) version manifest does not contain key \"libraries\".")
         )
 
     merged_manifest["libraries"] = merge_necessary_dependencies(

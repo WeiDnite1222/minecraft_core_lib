@@ -15,6 +15,8 @@ from ..common.exception import RuntimeManifestFetchException, UnsupportedPlatfor
     RuntimeManifestDataException, DownloadException, LauncherException
 from ..game.version_info import RUNTIME_PLATFORM_MAP, RUNTIME_ARCH_EMPTY, RUNTIME_ARCH_MAP
 
+from core_lib.i18n import translate
+
 MOJANG_RUNTIME_MANIFEST = "https://launchermeta.mojang.com/v1/products/java-runtime/2ec0cc96c44e5a76b9c8b7c39df7210883d12871/all.json"
 RUNTIME_CHECK_MAX_WORKERS = 10
 RUNTIME_DOWNLOAD_MAX_WORKERS = 12
@@ -57,23 +59,26 @@ def fetch_runtime_manifest(manifest_url=MOJANG_RUNTIME_MANIFEST, timeout=10) -> 
     :return:
         root_manifest: dict
     """
-    logger.debug("Getting version manifest from {}".format(manifest_url))
+    logger.debug(translate("Getting version manifest from {manifest_url}", manifest_url=manifest_url))
 
     try:
         r = requests.get(manifest_url, timeout=timeout)
         r.raise_for_status()
     except requests.exceptions.RequestException as e:
         raise RuntimeManifestFetchException(
-            "Unable to fetch runtime manifest from {}: {}".format(manifest_url, e),
+            translate(
+                "Unable to fetch runtime manifest from {manifest_url}: {e}",
+                manifest_url=manifest_url, e=e,
+            ),
         )
 
     try:
         data = r.json()
-        logger.debug("RuntimeManifest: {}".format(json.dumps(data, indent=4)))
+        logger.debug(translate("RuntimeManifest: {manifest}", manifest=json.dumps(data, indent=4)))
         return data
     except ValueError as e:
         raise RuntimeManifestFetchException(
-            "Unable to deserialize response data into dictionary: {}".format(e)
+            translate("Unable to deserialize response data into dictionary: {e}", e=e)
         )
 
 
@@ -89,21 +94,24 @@ def find_support_runtime_manifests_info(root_runtime_manifest: dict, require_com
 
     if not runtime_key:
         raise UnsupportedPlatformException(
-            "Theres no runtime support the current platform or architecture."
+            translate("Theres no runtime support the current platform or architecture.")
         )
 
     runtime_section = root_runtime_manifest.get(runtime_key, {})
 
     if not runtime_section:
         raise RuntimeManifestDataException(
-            "Root runtime manifest missing runtime key {} data.".format(runtime_key)
+            translate("Root runtime manifest missing runtime key {runtime_key} data.", runtime_key=runtime_key)
         )
 
     runtimes = runtime_section.get(require_component, [])
 
     if not runtimes:
         raise RuntimeManifestDataException(
-            "Found require component section. But is empty: {}".format(require_component))
+            translate(
+                "Found require component section. But is empty: {require_component}",
+                require_component=require_component,
+            ))
 
     usable = [
         item for item in runtimes
@@ -112,7 +120,10 @@ def find_support_runtime_manifests_info(root_runtime_manifest: dict, require_com
 
     if not usable:
         raise RuntimeManifestDataException(
-            "No usable runtime manifest data found for component {}".format(require_component)
+            translate(
+                "No usable runtime manifest data found for component {require_component}",
+                require_component=require_component,
+            )
         )
 
     return usable
@@ -126,12 +137,12 @@ def get_support_runtime_manifest(root_runtime_manifest: dict, require_component:
 
     if not url:
         raise RuntimeManifestDataException(
-            "Runtime info missing manifest url"
+            translate("Runtime info missing manifest url")
         )
 
     if not expected_sha1 and not no_hash_check:
         raise RuntimeManifestDataException(
-            "Runtime manifest missing sha1 data from {}".format(url)
+            translate("Runtime manifest missing sha1 data from {url}", url=url)
         )
 
     # Fetch data
@@ -140,7 +151,7 @@ def get_support_runtime_manifest(root_runtime_manifest: dict, require_component:
         r.raise_for_status()
     except requests.exceptions.RequestException as e:
         raise RuntimeManifestFetchException(
-            "Unable to fetch runtime manifest from {}: {}".format(url, e),
+            translate("Unable to fetch runtime manifest from {url}: {e}", url=url, e=e),
         )
 
     # Verify it and convert it to dict
@@ -149,16 +160,19 @@ def get_support_runtime_manifest(root_runtime_manifest: dict, require_component:
     try:
         if not no_hash_check and actual_sha1 != expected_sha1:
             raise RuntimeManifestFetchException(
-                "Hash mismatch for runtime manifest from url {} got {} "
-                "and root manifest expected {}".format(url, actual_sha1, expected_sha1)
+                translate(
+                    "Hash mismatch for runtime manifest from url {url} got {actual_sha1} and root manifest"
+                    " expected {expected_sha1}",
+                    url=url, actual_sha1=actual_sha1, expected_sha1=expected_sha1,
+                )
             )
 
         data = json.loads(content.decode("utf-8"))
-        logger.debug("RuntimeManifest: {}".format(json.dumps(data, indent=4)))
+        logger.debug(translate("RuntimeManifest: {manifest}", manifest=json.dumps(data, indent=4)))
         return data
     except Exception as e:
         raise RuntimeManifestFetchException(
-            "Unable to fetch runtime manifest from {}: {}".format(url, e),
+            translate("Unable to fetch runtime manifest from {url}: {e}", url=url, e=e),
         )
 
 @dataclass
@@ -181,17 +195,17 @@ def _check_runtime_file(relative_path, source_path: str | None, file_type: str, 
 
     if (not sha1 and not no_hash_check) and file_type == "file":
         raise RuntimeManifestDataException(
-            "Runtime manifest missing sha1 data from {}".format(url)
+            translate("Runtime manifest missing sha1 data from {url}", url=url)
         )
 
     if not url and file_type == "file":
         raise RuntimeManifestDataException(
-            "Runtime manifest missing file url. {}".format(relative_path)
+            translate("Runtime manifest missing file url. {relative_path}", relative_path=relative_path)
         )
 
     if not file_type:
         raise RuntimeManifestDataException(
-            "Runtime manifest missing file type. {}".format(relative_path)
+            translate("Runtime manifest missing file type. {relative_path}", relative_path=relative_path)
         )
 
     if file_type == "file":
@@ -204,7 +218,7 @@ def _check_runtime_file(relative_path, source_path: str | None, file_type: str, 
 
         if not target_file.expected_sha1 and not no_hash_check:
             raise RuntimeManifestDataException(
-                "Runtime file hash is missing."
+                translate("Runtime file hash is missing.")
             )
 
         # Check file exist
@@ -217,9 +231,9 @@ def _check_runtime_file(relative_path, source_path: str | None, file_type: str, 
             if not needs_download:
                 suffix = " (no_hash_check=True)" if no_hash_check else ""
                 logger.debug(
-                    "Runtime file {} already exists.{}".format(
-                        target_file,
-                        suffix
+                    translate(
+                        "Runtime file {target_file} already exists.{suffix}",
+                        target_file=target_file, suffix=suffix,
                     )
                 )
                 result.skip = True
@@ -236,14 +250,14 @@ def _check_runtime_file(relative_path, source_path: str | None, file_type: str, 
 
         if not isinstance(source_path, Path):
             raise RuntimeManifestDataException(
-                "Invalid source path: {}".format(source_path)
+                translate("Invalid source path: {source_path}", source_path=source_path)
             )
 
         if Path(full_path).is_symlink() and os.readlink(full_path) == source_path.as_posix():
             result.skip = True
     else:
         raise RuntimeManifestDataException(
-            "Unsupported file type: {}".format(file_type)
+            translate("Unsupported file type: {file_type}", file_type=file_type)
         )
 
     return result
@@ -294,11 +308,14 @@ def collect_runtime_files(manifest: dict, runtime_dir: Path, max_workers=RUNTIME
             skip = result.skip
 
             if skip:
-                logger.debug("Skip file: {}".format(target_path))
+                logger.debug(translate("Skip file: {target_path}", target_path=target_path))
                 continue
 
             if not isinstance(target_path, (FileObject, Path)):
-                logger.debug("Target path is not FileObject or Path, skip process: {}".format(target_path))
+                logger.debug(translate(
+                    "Target path is not FileObject or Path, skip process: {target_path}",
+                    target_path=target_path,
+                ))
                 continue
 
             if isinstance(target_path, FileObject):
@@ -308,7 +325,7 @@ def collect_runtime_files(manifest: dict, runtime_dir: Path, max_workers=RUNTIME
                 if result.is_symlink:
                     if not isinstance(result.source_path, (str, Path)):
                         raise RuntimeManifestDataException(
-                            "Invalid source path: {}".format(result.source_path)
+                            translate("Invalid source path: {source_path}", source_path=result.source_path)
                         )
 
                     result_symlinks.append({"destination": target_path, "source": result.source_path})
@@ -317,8 +334,10 @@ def collect_runtime_files(manifest: dict, runtime_dir: Path, max_workers=RUNTIME
 
     if not use_raw:
         logger.warning(
-            "The \"raw\" flag is not enabled, but the launcher does not support compressed files yet. "
-            "You will likely need to decompress all files before using them."
+            translate(
+                "The \"raw\" flag is not enabled, but the launcher does not support compressed files yet. "
+                "You will likely need to decompress all files before using them.",
+            )
         )
 
     return result_executables, result_files, result_dirs, result_symlinks
@@ -357,10 +376,16 @@ def post_process_runtime_dir(dirs: list[Path], executables: list[Path | FileObje
         source_path_raw: str | Path | None = value.get("source")
 
         if source_path_raw is None:
-            raise LauncherException("Invalid source path: {}".format(source_path_raw))
+            raise LauncherException(translate(
+                "Invalid source path: {source_path_raw}",
+                source_path_raw=source_path_raw,
+            ))
 
         if dest_path_raw is None:
-            raise LauncherException("Invalid destination path: {}".format(dest_path_raw))
+            raise LauncherException(translate(
+                "Invalid destination path: {dest_path_raw}",
+                dest_path_raw=dest_path_raw,
+            ))
 
         source_path = source_path_raw if isinstance(source_path_raw, Path) else Path(source_path_raw)
         dest_path = dest_path_raw if isinstance(dest_path_raw, Path) else Path(dest_path_raw)
@@ -380,13 +405,19 @@ def post_process_runtime_dir(dirs: list[Path], executables: list[Path | FileObje
                 dest_path.rmdir()
             elif dest_path.exists():
                 raise LauncherException(
-                    f"Cannot create symlink: destination is an existing file: {dest_path}"
+                    translate(
+                        "Cannot create symlink: destination is an existing file: {dest_path}",
+                        dest_path=dest_path,
+                    )
                 )
 
             os.symlink(source_path, dest_path)
         except Exception as exc:
             raise LauncherException(
-                f"Failed to create symlink {dest_path} -> {source_path}: {exc}"
+                translate(
+                    "Failed to create symlink {dest_path} -> {source_path}: {exc}",
+                    dest_path=dest_path, source_path=source_path, exc=exc,
+                )
             ) from exc
 
 def download_java_runtimes(component: str, runtime_dir: Path, no_hash_check: bool = False,
@@ -425,11 +456,13 @@ def download_java_runtimes(component: str, runtime_dir: Path, no_hash_check: boo
 
     if not download_ok:
         logger.warning(
-            "Download failed for runtime files: \n"
-            + "\n".join([asset.posix_path for asset in fails])
+            translate(
+                "Download failed for runtime files: \n{files}",
+                files="\n".join(asset.posix_path for asset in fails),
+            )
         )
         raise DownloadException(
-            "Unable to download some runtime files.\n"
+            translate("Unable to download some runtime files.\n")
         )
 
     all_executables = [

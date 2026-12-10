@@ -4,6 +4,7 @@ import re
 import shlex
 from dataclasses import dataclass
 from typing import Callable
+from core_lib.i18n import translate
 from core_lib.common.common import get_platform_info
 from core_lib.common.exception import LauncherException, ArgumentValueError
 from core_lib.game.library import get_natives_platform_info
@@ -22,7 +23,7 @@ def validate_resolution(values: dict) -> None:
         value = values[key]
         if type(value) is not int or value <= 0:
             raise ArgumentValueError(
-                f"{key} must be a positive integer."
+                translate("{key} must be a positive integer.", key=key)
             )
 
 
@@ -84,7 +85,7 @@ def is_argument_allowed(argument: dict | str, allow_features: dict | None = None
 
     for rule in rules:
         if not isinstance(rule, dict):
-            logger.warning("Ignoring invalid argument rule: {}".format(rule))
+            logger.warning(translate("Ignoring invalid argument rule: {rule}", rule=rule))
             continue
 
         rule_action = rule.get("action", None)
@@ -113,7 +114,7 @@ def is_argument_allowed(argument: dict | str, allow_features: dict | None = None
                     continue
             except re.error as exc:
                 logger.warning(
-                    "Unsupported argument OS version regex %r: %s",
+                    translate("Unsupported argument OS version regex %r: %s"),
                     rule_version,
                     exc,
                 )
@@ -130,7 +131,11 @@ def is_argument_allowed(argument: dict | str, allow_features: dict | None = None
                 if max_value is not None and compare_versions(platform_version, max_value) > 0:
                     continue
             except ValueError:
-                raise LauncherException("Unable to compare versions: SYS_VER: {} MIN: {} MAX: {}".format(platform_version, min_value, max_value))
+                raise LauncherException(translate(
+                    "Unable to compare versions: SYS_VER: {platform_version} MIN: {min_value} MAX: "
+                    "{max_value}",
+                    platform_version=platform_version, min_value=min_value, max_value=max_value,
+                ))
 
         # Check feature rule
         if any(allow_features.get(key, False) != expected for key, expected in feature_rule.items()):
@@ -141,7 +146,7 @@ def is_argument_allowed(argument: dict | str, allow_features: dict | None = None
         elif rule_action == "disallow":
             allowed = False
         else:
-            logger.warning(f"Unknown argument rule action {rule_action}\n")
+            logger.warning(translate("Unknown argument rule action {rule_action}\n", rule_action=rule_action))
 
     return allowed
 
@@ -155,10 +160,9 @@ def replace_placeholders(argument, placeholders: dict, *, strict: bool = False,)
             if not strict:
                 return match.group(0)
 
-            reason = "unknown" if key not in placeholders else "has no value"
-            raise ArgumentValueError(
-                f"Argument placeholder {reason}: {key}"
-            )
+            if key not in placeholders:
+                raise ArgumentValueError(translate("Argument placeholder unknown: {key}", key=key))
+            raise ArgumentValueError(translate("Argument placeholder has no value: {key}", key=key))
 
         return str(placeholders[key])
 
@@ -194,7 +198,7 @@ class ArgumentMappings:
             )
         else:
             if user_properties is not None:
-                logger.warning(f"User properties should be a dictionary.")
+                logger.warning(translate("User properties should be a dictionary."))
             self.user_properties = "{}"
         self.version_type = version_type
         self.natives_directory = natives_directory
@@ -243,7 +247,7 @@ def convert_argument_to_multiple_string(argument: str | dict) -> list[str]:
         elif isinstance(value, str):
             return [value]
 
-    raise TypeError("Argument must be of type str or dict")
+    raise TypeError(translate("Argument must be of type str or dict"))
 
 
 def find_game_and_jvm_args(arguments: dict | str) -> tuple[list, list]:
@@ -353,7 +357,7 @@ def generate_enabled_feature_arguments(arguments: list | str, arg_maps: Argument
     for name, enabled in enabled_features.items():
         if type(enabled) is not bool:
             raise ArgumentValueError(
-                f"Feature {name} must be a boolean."
+                translate("Feature {name} must be a boolean.", name=name)
             )
 
         if not enabled:
@@ -368,7 +372,7 @@ def generate_enabled_feature_arguments(arguments: list | str, arg_maps: Argument
         for key in spec.required_placeholders:
             if key not in values or values[key] is None or values[key] == "":
                 raise ArgumentValueError(
-                    f"Feature {name} requires placeholder {key}."
+                    translate("Feature {name} requires placeholder {key}.", name=name, key=key)
                 )
 
         if spec.validate:
@@ -494,7 +498,7 @@ def generate_argument_details(arguments: list[str | dict], startswith="--") -> l
             value = arg.get("value", None)
 
             if not value:
-                raise ValueError("Dictionary argument must contain a value")
+                raise ValueError(translate("Dictionary argument must contain a value"))
 
             items.append({
                 "value": value,

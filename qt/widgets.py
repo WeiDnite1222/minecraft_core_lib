@@ -6,6 +6,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtGui import QTextDocument, QTextCursor, QImage, Qt
 from PySide6.QtWidgets import QPushButton, QLabel, QTextBrowser
 
+from core_lib.i18n import translate
 from core_lib.common.python import is_valid_url
 
 logger = logging.getLogger("Launcher.CoreLib")
@@ -92,6 +93,6 @@ class WebImageTextBrowser(QTextBrowser):
                             )
                         return image
             except Exception as e:
-                logger.error(f"Unable to load image: {e}")
+                logger.error(translate("Unable to load image: {e}", e=e))
 
         return super().loadResource(resource_type, url)

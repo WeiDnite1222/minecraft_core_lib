@@ -17,6 +17,7 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from core_lib.i18n import translate
 from core_lib.common.common import bytes_to_data_url
 from core_lib.common.exception import (
     AccountException,
@@ -56,7 +57,7 @@ def _datetime_string(value: str | datetime.datetime, field_name: str) -> str:
         return value
     if isinstance(value, datetime.datetime):
         return value.isoformat().replace("+00:00", "Z")
-    raise TypeError(f'"{field_name}" must be a datetime.datetime or str')
+    raise TypeError(translate("\"{field_name}\" must be a datetime.datetime or str", field_name=field_name))
 
 
 def create_account_data_from_object(account: Account) -> dict:
@@ -133,7 +134,7 @@ def is_valid_account_avatar(avatar: str | bytes, support_type: list[str] | None=
     image_type = header.removeprefix("data:").removesuffix(";base64")
 
     if image_type not in support_type:
-        logger.info(f"Unsupported image type: {image_type}")
+        logger.info(translate("Unsupported image type: {image_type}", image_type=image_type))
         return False
 
     # Try to decode the avatar
@@ -141,7 +142,7 @@ def is_valid_account_avatar(avatar: str | bytes, support_type: list[str] | None=
         base64.b64decode(encoded_data, validate=True)
         return True
     except (binascii.Error, ValueError) as exc:
-        logger.info(f"Unable to decode account avatar: {exc}")
+        logger.info(translate("Unable to decode account avatar: {exc}", exc=exc))
 
     return False
 
@@ -277,7 +278,10 @@ def get_account(accounts: dict, account_id: str) -> dict:
     try:
         return list_accounts(accounts)[account_id]
     except KeyError as exc:
-        raise AccountKeyNotFoundException(f"Specified account id {account_id} not found.") from exc
+        raise AccountKeyNotFoundException(translate(
+            "Specified account id {account_id} not found.",
+            account_id=account_id,
+        )) from exc
 
 
 def get_current_account_id(accounts: dict) -> str | None:
@@ -316,7 +320,10 @@ def set_current_account_id(accounts: dict, account_id: str | None) -> None:
     :return:
     """
     if account_id is not None and not is_account_exists(accounts, account_id):
-        raise AccountKeyNotFoundException(f"Specified account id {account_id} not found.")
+        raise AccountKeyNotFoundException(translate(
+            "Specified account id {account_id} not found.",
+            account_id=account_id,
+        ))
 
     accounts["activeAccountId"] = account_id
 
@@ -335,13 +342,13 @@ def add_account(accounts: dict, account: dict, *, overwrite: bool = False) -> tu
         new_account_id: str
     """
     if not is_account_valid(account):
-        raise AccountException("Provided account data is not valid.")
+        raise AccountException(translate("Provided account data is not valid."))
 
     account_id = account["accountID"]
     account_map = list_accounts(accounts)
 
     if account_id in account_map and not overwrite:
-        raise AccountException(f"Account id {account_id} already exists.")
+        raise AccountException(translate("Account id {account_id} already exists.", account_id=account_id))
 
     account_map[account_id] = account
 
@@ -378,10 +385,13 @@ def update_account(accounts: dict, account_id: str, account_data: dict, fix_wron
         updated_account_id: str
     """
     if not is_account_exists(accounts, account_id):
-        raise AccountKeyNotFoundException(f"Specified account id {account_id} not found.")
+        raise AccountKeyNotFoundException(translate(
+            "Specified account id {account_id} not found.",
+            account_id=account_id,
+        ))
 
     if not _check_account(account_data, account_id=account_id, fix_wrong=fix_wrong):
-        raise AccountException("Provided account data is not valid.")
+        raise AccountException(translate("Provided account data is not valid."))
 
     accounts["accounts"][account_id] = account_data
 
@@ -401,7 +411,10 @@ def remove_account(accounts: dict, account_id: str) -> None:
     try:
         del account_map[account_id]
     except KeyError as exc:
-        raise AccountKeyNotFoundException(f"Specified account id {account_id} not found.") from exc
+        raise AccountKeyNotFoundException(translate(
+            "Specified account id {account_id} not found.",
+            account_id=account_id,
+        )) from exc
 
     if get_current_account_id(accounts) == account_id:
         accounts["activeAccountId"] = next(iter(account_map), None)
@@ -442,13 +455,13 @@ def read_account_file(account_filepath: str | Path) -> dict:
     """
     path = Path(account_filepath)
     if not path.exists():
-        raise AccountLoadException(f"Account file does not exist: {path}")
+        raise AccountLoadException(translate("Account file does not exist: {path}", path=path))
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
-        raise AccountLoadException(f"Unable to read account file: {exc}") from exc
+        raise AccountLoadException(translate("Unable to read account file: {exc}", exc=exc)) from exc
     if not is_accounts_valid(data):
-        raise AccountLoadException("Account file contains invalid account data.")
+        raise AccountLoadException(translate("Account file contains invalid account data."))
     return data
 
 
@@ -469,11 +482,11 @@ def create_or_save_account_file(accounts: dict, account_filepath: str | Path,
     :return:
     """
     if not is_accounts_valid(accounts):
-        raise AccountSaveException("Refusing to save invalid account data.")
+        raise AccountSaveException(translate("Refusing to save invalid account data."))
 
     path = Path(account_filepath)
     if path.exists() and not overwrite:
-        raise AccountSaveException(f"Account file already exists: {path}")
+        raise AccountSaveException(translate("Account file already exists: {path}", path=path))
     backup = (
         Path(account_file_bak_filepath)
         if account_file_bak_filepath is not None
@@ -498,7 +511,7 @@ def create_or_save_account_file(accounts: dict, account_filepath: str | Path,
             temporary.unlink(missing_ok=True)
         except OSError:
             pass
-        raise AccountSaveException(f"Unable to save account file: {exc}") from exc
+        raise AccountSaveException(translate("Unable to save account file: {exc}", exc=exc)) from exc
 
 def get_account_avatar(accounts: dict, account_id: str) -> str | None:
     """
@@ -511,7 +524,10 @@ def get_account_avatar(accounts: dict, account_id: str) -> str | None:
     account = get_account(accounts, account_id)
 
     if "avatar" not in account:
-        raise AccountKeyNotFoundException(f"Account {account_id} missing 'avatar' field")
+        raise AccountKeyNotFoundException(translate(
+            "Account {account_id} missing 'avatar' field",
+            account_id=account_id,
+        ))
 
     return account.get("avatar", None)
 
@@ -524,16 +540,19 @@ def save_account_avatar(accounts: dict, account_id: str, avatar_raw: bytes | str
     :return:
     """
     if not is_account_exists(accounts, account_id):
-        raise AccountKeyNotFoundException(f"Specified account id {account_id} not found.")
+        raise AccountKeyNotFoundException(translate(
+            "Specified account id {account_id} not found.",
+            account_id=account_id,
+        ))
 
     if isinstance(avatar_raw, bytes):
         try:
             avatar_raw = bytes_to_data_url(avatar_raw)
         except (TypeError, ValueError) as exc:
-            raise AccountSaveException("Invalid account avatar bytes.") from exc
+            raise AccountSaveException(translate("Invalid account avatar bytes.")) from exc
 
     if not is_valid_account_avatar(avatar_raw):
-        raise AccountSaveException(f"Invalid account avatar: {avatar_raw}")
+        raise AccountSaveException(translate("Invalid account avatar: {avatar_raw}", avatar_raw=avatar_raw))
 
     accounts["accounts"][account_id]["avatar"] = avatar_raw
 

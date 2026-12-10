@@ -8,6 +8,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from core_lib.i18n import translate
 from core_lib.common.exception import JavaRuntimeException, JavaRuntimeParseException
 
 logger = logging.getLogger("Launcher.CoreLib")
@@ -38,15 +39,15 @@ def get_java_version(java_executable_path: str | Path) -> tuple[int, str]:
         )
     except subprocess.TimeoutExpired:
         raise JavaRuntimeException(
-            "Java runtime timed out.",
+            translate("Java runtime timed out."),
         )
     except subprocess.CalledProcessError as e:
         raise JavaRuntimeException(
-            "Unable to run Java runtime: {}".format(e.stderr),
+            translate("Unable to run Java runtime: {stderr}", stderr=e.stderr),
         )
     except Exception as e:
         raise JavaRuntimeException(
-            "An error occurred while executing Java runtime: {}".format(e),
+            translate("An error occurred while executing Java runtime: {e}", e=e),
         )
 
     output = (process.stderr or "") + "\n" + (process.stdout or "")
@@ -54,7 +55,7 @@ def get_java_version(java_executable_path: str | Path) -> tuple[int, str]:
     match = re.search(r'version "([^"]+)"', output)
     if not match:
         raise JavaRuntimeParseException(
-            f"Unable to parse Java version:\n{output}"
+            translate("Unable to parse Java version:\n{output}", output=output)
         )
 
     raw_version = match.group(1)
@@ -141,17 +142,29 @@ def find_java_installations(extra_install_patterns: list | None=None) -> tuple[l
         try:
             ver, raw = get_java_version(converted_path)
         except JavaRuntimeParseException:
-            logger.debug(f"Unable to parse java version: {converted_path}")
+            logger.debug(translate(
+                "Unable to parse java version: {converted_path}",
+                converted_path=converted_path,
+            ))
         except JavaRuntimeException:
-            logger.debug(f"Unable to run java executable: {converted_path}")
+            logger.debug(translate(
+                "Unable to run java executable: {converted_path}",
+                converted_path=converted_path,
+            ))
         except Exception as e:
-            logger.exception(f"Unhandled exception: {e} (For path: {converted_path})")
+            logger.exception(translate(
+                "Unhandled exception: {e} (For path: {converted_path})",
+                e=e, converted_path=converted_path,
+            ))
 
         if not ver:
             errors.append(converted_path)
             continue
 
-        logger.debug(f"Detected java version {ver} for path: {converted_path}")
+        logger.debug(translate(
+            "Detected java version {ver} for path: {converted_path}",
+            ver=ver, converted_path=converted_path,
+        ))
 
         installations.append(
             {

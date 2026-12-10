@@ -18,6 +18,8 @@ import requests
 
 from .exception import HashMismatchException, DownloadException
 
+from core_lib.i18n import translate
+
 DEFAULT_HASH_CHUNK_SIZE = 4096
 DEFAULT_DOWNLOAD_CHUNK_SIZE = 4096
 THREADED_DOWNLOAD_MAX_WORKERS = 10
@@ -75,7 +77,10 @@ class FileObject:
             return self.md5 == file.md5
 
         if hash_name != "sha256":
-            logger.warning("Unsupported hash_name {}. Ignored and use sha256 instead.".format(hash_name))
+            logger.warning(translate(
+                "Unsupported hash_name {hash_name}. Ignored and use sha256 instead.",
+                hash_name=hash_name,
+            ))
 
         return self.sha256 == file.sha256
 
@@ -135,7 +140,7 @@ class FileObject:
         if algorithm == "size":
             return self.verify_size(expected_hash if expected_hash else self.expected_size)
 
-        raise Exception("Unsupported algorithm: {}".format(algorithm))
+        raise Exception(translate("Unsupported algorithm: {algorithm}", algorithm=algorithm))
 
     def verify_size(self, expected_size):
         return self.size == expected_size if expected_size else self.expected_size == self.size
@@ -204,7 +209,7 @@ def download_file(file: FileObject, overwrite=True, progress_callback: Callable[
         new = path.with_suffix(path.suffix + "." + suffix)
 
         if new.exists():
-            raise Exception("File already exists")
+            raise Exception(translate("File already exists"))
 
         return new
 
@@ -212,7 +217,7 @@ def download_file(file: FileObject, overwrite=True, progress_callback: Callable[
         temp_path: Path | None = attempt(lambda: gen_random(file.path), Exception, max_temp_suffix_retry, logger)
 
         if not temp_path:
-            raise DownloadException("Failed to generate unique temp file suffix")
+            raise DownloadException(translate("Failed to generate unique temp file suffix"))
 
         target_file = copy.copy(file)
         target_file.replace_path(temp_path)
@@ -222,12 +227,18 @@ def download_file(file: FileObject, overwrite=True, progress_callback: Callable[
     target_file.path.parent.mkdir(parents=True, exist_ok=True)
 
     if file.exists and not overwrite:
-        raise FileExistsError("File {} already exists. Use overwrite=True to overwrite.".format(target_file))
+        raise FileExistsError(translate(
+            "File {target_file} already exists. Use overwrite=True to overwrite.",
+            target_file=target_file,
+        ))
 
     if target_file.url is None:
-        raise ValueError("Target file {} URL cannot be None.".format(target_file))
+        raise ValueError(translate("Target file {target_file} URL cannot be None.", target_file=target_file))
 
-    logger.debug("Downloading file {} to {}".format(target_file.url, target_file))
+    logger.debug(translate(
+        "Downloading file {url} to {target_file}",
+        url=target_file.url, target_file=target_file,
+    ))
 
     try:
         target_file.invalidate_hash_cache()  # Clean cache hash
@@ -236,8 +247,8 @@ def download_file(file: FileObject, overwrite=True, progress_callback: Callable[
                 r.raise_for_status()
                 current_chunk = 0
                 total_bytes = r.headers.get("content-length", None)
-                logger.debug("URL: {}".format(target_file.url))
-                logger.debug("Response code: {}".format(r.status_code))
+                logger.debug(translate("URL: {url}", url=target_file.url))
+                logger.debug(translate("Response code: {status_code}", status_code=r.status_code))
 
                 with target_file.path.open("wb") as f:
                     for chunk in r.iter_content(chunk_size=DEFAULT_DOWNLOAD_CHUNK_SIZE):
@@ -252,7 +263,7 @@ def download_file(file: FileObject, overwrite=True, progress_callback: Callable[
                             progress_callback(target_file.name, current_progress)
         except Exception as e:
             raise DownloadException(
-                "An error occurred while downloading file {}. {}".format(target_file.url, e)
+                translate("An error occurred while downloading file {url}. {e}", url=target_file.url, e=e)
             )
         finally:
             target_file.invalidate_hash_cache()
@@ -269,23 +280,35 @@ def download_file(file: FileObject, overwrite=True, progress_callback: Callable[
                                         target_file.posix_path)
 
         if verify_hash and any([target_file.expected_sha1, target_file.expected_md5, target_file.expected_sha256, target_file.expected_sha512]):
-            logger.debug("File hash is match as the expected hash.")
+            logger.debug(translate("File hash is match as the expected hash."))
         else:
-            logger.warning("Hash is not checked for file: {}".format(target_file.posix_path))
+            logger.warning(translate(
+                "Hash is not checked for file: {posix_path}",
+                posix_path=target_file.posix_path,
+            ))
 
         if safe_download:
             try:
                 os.replace(target_file.path, file.path)
             except Exception as e:
-                logger.error(f"Failed to replace file: {target_file.posix_path}. Error: {str(e)}")
+                logger.error(translate(
+                    "Failed to replace file: {posix_path}. Error: {e!s}",
+                    posix_path=target_file.posix_path, e=e,
+                ))
 
                 if target_file.exists:
                     try:
                         os.remove(target_file.path)
                     except Exception as second_exc:
-                        logger.error(f"Failed to remove temp file: {target_file.posix_path}. Error: {str(second_exc)}")
+                        logger.error(translate(
+                            "Failed to remove temp file: {posix_path}. Error: {second_exc!s}",
+                            posix_path=target_file.posix_path, second_exc=second_exc,
+                        ))
 
-                raise DownloadException(f"Failed to replace temp file {target_file.path} as {file.path}")
+                raise DownloadException(translate(
+                    "Failed to replace temp file {temporary} as {destination}",
+                    temporary=target_file.path, destination=file.path,
+                ))
     finally:
         # Cleanup
         file.invalidate_hash_cache()
@@ -294,7 +317,7 @@ def download_file(file: FileObject, overwrite=True, progress_callback: Callable[
             try:
                 target_file.path.unlink(missing_ok=True)
             except OSError as exc:
-                logger.warning("Unable to remove temporary download: %s", exc)
+                logger.warning(translate("Unable to remove temporary download: %s"), exc)
 
     return file
 
@@ -330,9 +353,12 @@ def download_multiple_files(files: List[FileObject], download_callback: Callable
                     download_callback(file.posix_path)
 
                 if callable(progress_callback):
-                    progress_callback(f"{len(files)} Files", files_count / len(files) * 100)
+                    progress_callback(translate("{count} Files", count=len(files)), files_count / len(files) * 100)
             except Exception as exc:
-                logger.error("Unable to download file {}: {}".format(file.posix_path, exc))
+                logger.error(translate(
+                    "Unable to download file {posix_path}: {exc}",
+                    posix_path=file.posix_path, exc=exc,
+                ))
                 fails.append(file)
 
 
@@ -397,13 +423,13 @@ def bytes_to_data_url(image_data: bytes,  mime_type: str = "image/png",) -> str:
         data_url: str
     """
     if not isinstance(image_data, bytes):
-        raise TypeError("image_data must be bytes")
+        raise TypeError(translate("image_data must be bytes"))
 
     if not image_data:
-        raise ValueError("image_data cannot be empty")
+        raise ValueError(translate("image_data cannot be empty"))
 
     if not isinstance(mime_type, str) or not mime_type.startswith("image/"):
-        raise ValueError("mime_type must be a valid image MIME type")
+        raise ValueError(translate("mime_type must be a valid image MIME type"))
 
     encoded = base64.b64encode(image_data).decode("ascii")
     return f"data:{mime_type};base64,{encoded}"
@@ -423,21 +449,21 @@ def attempt(function: Callable, exceptions: Type[Exception],
         if logger_obj:
             logger_obj.info(message)
         else:
-            print("INFO: {}".format(message))
+            print(translate("INFO: {message}", message=message))
 
     def log_error(message):
         if logger_obj:
             logger_obj.error(message)
         else:
-            print("ERROR: {}".format(message))
+            print(translate("ERROR: {message}", message=message))
 
     for i in range(1, retry+1):
         if i > 1:
-            log_info(f"Attempt {i-1} failed. Retrying...")
+            log_info(translate("Attempt {attempt} failed. Retrying...", attempt=i - 1))
 
         try:
             return function()
         except exceptions as e:
-            log_error(f"Attempt {i} failed: {e}")
+            log_error(translate("Attempt {i} failed: {e}", i=i, e=e))
 
     return None

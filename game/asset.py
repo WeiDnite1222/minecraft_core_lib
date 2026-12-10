@@ -7,6 +7,7 @@ from pathlib import Path
 
 import requests
 
+from core_lib.i18n import translate
 from core_lib.common.common import FileObject, download_multiple_files
 from core_lib.common.exception import VersionDataKeyNotFoundException, AssetManifestFetchException, \
     HashMismatchException, AssetManifestSaveException, AssetDataKeyNotFoundException, DownloadException, \
@@ -33,7 +34,7 @@ def fetch_asset_manifest(target_version_manifest: dict, raw=False) -> tuple[dict
 
     if not asset_index:
         raise VersionDataKeyNotFoundException(
-            "Version data section (assetIndex) not found."
+            translate("Version data section (assetIndex) not found.")
         )
 
     asset_manifest_url = asset_index.get("url", "")
@@ -41,7 +42,7 @@ def fetch_asset_manifest(target_version_manifest: dict, raw=False) -> tuple[dict
 
     if not asset_manifest_url:
         raise VersionDataKeyNotFoundException(
-            "Asset manifest url not found in assetIndex."
+            translate("Asset manifest url not found in assetIndex.")
         )
 
     try:
@@ -49,7 +50,10 @@ def fetch_asset_manifest(target_version_manifest: dict, raw=False) -> tuple[dict
         r.raise_for_status()
     except requests.exceptions.RequestException as e:
         raise AssetManifestFetchException(
-            "Failed to fetch version manifest URL: {}\n{}".format(asset_manifest_url, e)
+            translate(
+                "Failed to fetch version manifest URL: {asset_manifest_url}\n{e}",
+                asset_manifest_url=asset_manifest_url, e=e,
+            )
         )
 
     try:
@@ -60,7 +64,7 @@ def fetch_asset_manifest(target_version_manifest: dict, raw=False) -> tuple[dict
         return data, sha1
     except ValueError as e:
         raise AssetManifestFetchException(
-            "Unable to deserialize asset response data into dictionary: {} ".format(e)
+            translate("Unable to deserialize asset response data into dictionary: {e} ", e=e)
         )
 
 def fetch_and_save_asset_manifest(target_version_manifest: dict, destination: Path, *, verify_hash=True) -> dict:
@@ -75,7 +79,7 @@ def fetch_and_save_asset_manifest(target_version_manifest: dict, destination: Pa
 
     if not sha1:
         logger.warning(
-            "Target version's manifest does not contain asset manifest sha1 hash. "
+            translate("Target version's manifest does not contain asset manifest sha1 hash. ")
         )
 
     file = FileObject(
@@ -101,7 +105,7 @@ def fetch_and_save_asset_manifest(target_version_manifest: dict, destination: Pa
     except Exception as e:
         logger.exception(e)
         raise AssetManifestSaveException(
-            "Error saving version manifest:\n{}".format(e)
+            translate("Error saving version manifest:\n{e}", e=e)
         )
 
 def _check_asset(asset_id: str, asset_data: dict, relative_path: str, assets_dir: Path, launcher_root: Path, virtual: bool,
@@ -124,7 +128,7 @@ def _check_asset(asset_id: str, asset_data: dict, relative_path: str, assets_dir
 
     if not hash_raw:
         raise AssetDataKeyNotFoundException(
-            "Asset that inside assets section (objects) missing hash."
+            translate("Asset that inside assets section (objects) missing hash.")
         )
 
     beginning = hash_raw[:2]
@@ -144,10 +148,9 @@ def _check_asset(asset_id: str, asset_data: dict, relative_path: str, assets_dir
         if not needs_download:
             suffix = " (no_hash_check=True)" if no_hash_check else ""
             logger.debug(
-                "Asset hash {} (Aka {}) already exists.{}".format(
-                    hash_raw,
-                    relative_path,
-                    suffix,
+                translate(
+                    "Asset hash {hash_raw} (Aka {relative_path}) already exists.{suffix}",
+                    hash_raw=hash_raw, relative_path=relative_path, suffix=suffix,
                 )
             )
 
@@ -174,7 +177,7 @@ def _check_asset(asset_id: str, asset_data: dict, relative_path: str, assets_dir
         destination: Path | None | FileObject = legacy_context["destination"]
 
         if destination is None:
-            raise AssetManifestException("Invalid destination path")
+            raise AssetManifestException(translate("Invalid destination path"))
 
         if isinstance(destination, FileObject):
             destination: Path = destination.path
@@ -215,7 +218,7 @@ def collect_assets_from_manifest(manifest: dict, asset_id: str, assets_dir: Path
 
     if not objects:
         raise AssetDataKeyNotFoundException(
-            "Assets section (objects) not found in asset manifest."
+            translate("Assets section (objects) not found in asset manifest.")
         )
 
     with ThreadPoolExecutor(max_workers=max_workers) as executor:
@@ -266,7 +269,7 @@ def download_assets_and_copy(assets: list[FileObject], legacy_assets: list[dict]
 
         if not target or not destination:
             raise ValueError(
-                "Legacy asset missing target or destination key."
+                translate("Legacy asset missing target or destination key.")
             )
 
         # Check source file
@@ -274,7 +277,7 @@ def download_assets_and_copy(assets: list[FileObject], legacy_assets: list[dict]
 
         if (not source_asset.exists or
             (not no_hash_check and sha1 and not source_asset.verify("sha1", sha1))):
-            logger.warning("Target asset {} not found.".format(target))
+            logger.warning(translate("Target asset {target} not found.", target=target))
             return False, None
 
         destination.parent.mkdir(parents=True, exist_ok=True)
@@ -284,10 +287,13 @@ def download_assets_and_copy(assets: list[FileObject], legacy_assets: list[dict]
         if old_asset.exists:
             if no_hash_check and size is not None:
                 if old_asset.path.stat().st_size == size:
-                    logger.debug("Asset {} already exists. (no_hash_check=True)".format(target))
+                    logger.debug(translate(
+                        "Asset {target} already exists. (no_hash_check=True)",
+                        target=target,
+                    ))
                     return True, None
             elif not no_hash_check and sha1 and old_asset.verify("sha1", sha1):
-                logger.debug("Asset {} already exists.".format(target))
+                logger.debug(translate("Asset {target} already exists.", target=target))
                 return True, None
 
         shutil.copyfile(target, destination)
@@ -304,8 +310,7 @@ def download_assets_and_copy(assets: list[FileObject], legacy_assets: list[dict]
 
     if not download_ok:
         logger.warning(
-            "Download failed for assets: \n"
-            +"\n".join([asset.posix_path for asset in fails])
+            translate("Download failed for assets: \n{files}", files="\n".join(asset.posix_path for asset in fails))
         )
         if not allow_missing:
             return fails
@@ -324,7 +329,7 @@ def download_assets_and_copy(assets: list[FileObject], legacy_assets: list[dict]
             result, dest = future.result()
 
             if result and dest:
-                logger.debug("Created: {}".format(dest))
+                logger.debug(translate("Created: {dest}", dest=dest))
 
     return fails
 
@@ -345,7 +350,7 @@ def correct_assets_name_and_copy(manifest: dict, assets_dir: Path, output_dir: P
 
     if not objects:
         raise AssetDataKeyNotFoundException(
-            "Assets section (objects) not found in asset manifest."
+            translate("Assets section (objects) not found in asset manifest.")
         )
 
     for key in objects:
@@ -354,7 +359,7 @@ def correct_assets_name_and_copy(manifest: dict, assets_dir: Path, output_dir: P
 
         if not hash_raw:
             raise AssetDataKeyNotFoundException(
-                "Asset that inside assets section (objects) missing hash."
+                translate("Asset that inside assets section (objects) missing hash.")
             )
 
         beginning = hash_raw[:2]
@@ -384,7 +389,7 @@ def download_assets(manifest: dict, assets_dir: Path, launcher_root: Path, no_ha
 
     if not asset_id:
         raise VersionDataKeyNotFoundException(
-            "Asset ID is missing."
+            translate("Asset ID is missing.")
         )
 
     index_path = Path(assets_dir, "indexes", f"{asset_id}.json")
@@ -402,7 +407,7 @@ def download_assets(manifest: dict, assets_dir: Path, launcher_root: Path, no_ha
                     asset_manifest = cached
 
         except (OSError, ValueError):
-            logger.warning("Unable to read cached asset index: %s", index_path)
+            logger.warning(translate("Unable to read cached asset index: %s"), index_path)
 
     if asset_manifest is None:
         asset_manifest = fetch_and_save_asset_manifest(manifest, index_path, verify_hash=not no_hash_check)
@@ -433,7 +438,7 @@ def check_assets_exist(manifest: dict, assets_dir: Path, launcher_root: Path, no
 
     if not asset_id:
         raise VersionDataKeyNotFoundException(
-            "Asset ID is missing."
+            translate("Asset ID is missing.")
         )
 
     index_path = Path(assets_dir, "indexes", f"{asset_id}.json")
@@ -472,7 +477,10 @@ def find_correct_assets_dir(asset_id: str, assets_dir: Path, launcher_root: Path
             asset_manifest = read_exist_assets_indexes(asset_id, assets_dir)
     except FileNotFoundError:
         raise AssetManifestException(
-            "Asset manifest not found in: {} (Index: {})".format(assets_dir, asset_id),
+            translate(
+                "Asset manifest not found in: {assets_dir} (Index: {asset_id})",
+                assets_dir=assets_dir, asset_id=asset_id,
+            ),
         )
 
     virtual = asset_manifest.get("virtual")

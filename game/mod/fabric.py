@@ -3,6 +3,7 @@ import logging
 
 import requests
 
+from core_lib.i18n import translate
 from core_lib.common.exception import VersionManifestFetchException, VersionDataKeyNotFoundException, \
     VersionManifestException, LoaderUnsupportedSpecificVersion
 
@@ -22,26 +23,41 @@ def fetch_fabric_versions(version_manifest_url: str=FABRIC_META_VERSION_ENDPOINT
         r.raise_for_status()
     except requests.exceptions.Timeout:
         raise VersionManifestFetchException(
-            "Timeout while fetch from {}".format(version_manifest_url)
+            translate(
+                "Timeout while fetch from {version_manifest_url}",
+                version_manifest_url=version_manifest_url,
+            )
         )
     except requests.exceptions.ConnectionError as e:
         raise VersionManifestFetchException(
-            "Connection error while fetch from {}: {}".format(version_manifest_url, e)
+            translate(
+                "Connection error while fetch from {version_manifest_url}: {e}",
+                version_manifest_url=version_manifest_url, e=e,
+            )
         )
     except requests.exceptions.HTTPError as e:
         raise VersionManifestFetchException(
-            "HTTP error while fetch from {}: HTTP Status: {}".format(version_manifest_url, e.response.status_code)
+            translate(
+                "HTTP error while fetch from {version_manifest_url}: HTTP Status: {status_code}",
+                version_manifest_url=version_manifest_url, status_code=e.response.status_code,
+            )
         )
     except Exception as e:
         raise VersionManifestFetchException(
-            "Unknown error while fetch from {}: {}".format(version_manifest_url, e)
+            translate(
+                "Unknown error while fetch from {version_manifest_url}: {e}",
+                version_manifest_url=version_manifest_url, e=e,
+            )
         )
 
     try:
         data = r.json()
     except json.decoder.JSONDecodeError as e:
         raise VersionManifestFetchException(
-            "JSON decode error while fetch from {}: {}".format(version_manifest_url, e)
+            translate(
+                "JSON decode error while fetch from {version_manifest_url}: {e}",
+                version_manifest_url=version_manifest_url, e=e,
+            )
         )
 
     # /versions returns an object; /versions/game returns the array directly.
@@ -52,7 +68,10 @@ def fetch_fabric_versions(version_manifest_url: str=FABRIC_META_VERSION_ENDPOINT
                    or not isinstance(item.get("version"), str)
                    or not item["version"] for item in versions)):
         raise VersionManifestFetchException(
-            "Game version list is missing, empty or invalid in {}".format(version_manifest_url)
+            translate(
+                "Game version list is missing, empty or invalid in {version_manifest_url}",
+                version_manifest_url=version_manifest_url,
+            )
         )
 
     return versions
@@ -60,7 +79,7 @@ def fetch_fabric_versions(version_manifest_url: str=FABRIC_META_VERSION_ENDPOINT
 def is_version_supported_and_stable(fabric_version_list: list[dict], target_version: str) -> tuple[bool, bool | None]:
     if not fabric_version_list:
         raise VersionManifestException(
-            "Provided fabric version list is empty."
+            translate("Provided fabric version list is empty.")
         )
 
     for version in fabric_version_list:
@@ -77,34 +96,49 @@ def get_version_support_loader_list(target_version: str, loader_version_url: str
         r.raise_for_status()
     except requests.exceptions.Timeout:
         raise VersionManifestFetchException(
-            "Timeout while fetch from {}".format(loader_version_url)
+            translate("Timeout while fetch from {loader_version_url}", loader_version_url=loader_version_url)
         )
     except requests.exceptions.ConnectionError as e:
         raise VersionManifestFetchException(
-            "Connection error while fetch from {}: {}".format(loader_version_url, e)
+            translate(
+                "Connection error while fetch from {loader_version_url}: {e}",
+                loader_version_url=loader_version_url, e=e,
+            )
         )
     except requests.exceptions.HTTPError as e:
         if e.response.status_code == 404 or e.response.status_code == 400:
             raise LoaderUnsupportedSpecificVersion(loader_name, target_version) from e
         else:
             raise VersionManifestFetchException(
-                "HTTP error while fetch from {}: HTTP Status: {}".format(loader_version_url, e.response.status_code)
+                translate(
+                    "HTTP error while fetch from {loader_version_url}: HTTP Status: {status_code}",
+                    loader_version_url=loader_version_url, status_code=e.response.status_code,
+                )
             )
     except Exception as e:
         raise VersionManifestFetchException(
-            "Unknown error while fetch from {}: {}".format(loader_version_url, e)
+            translate(
+                "Unknown error while fetch from {loader_version_url}: {e}",
+                loader_version_url=loader_version_url, e=e,
+            )
         )
 
     try:
         versions = r.json()
     except json.decoder.JSONDecodeError as e:
         raise VersionManifestFetchException(
-            "JSON decode error while fetch from {}: {}".format(loader_version_url, e)
+            translate(
+                "JSON decode error while fetch from {loader_version_url}: {e}",
+                loader_version_url=loader_version_url, e=e,
+            )
         )
 
     if not isinstance(versions, list):
         raise VersionManifestFetchException(
-            "Invalid loader version list in {}".format(loader_version_url)
+            translate(
+                "Invalid loader version list in {loader_version_url}",
+                loader_version_url=loader_version_url,
+            )
         )
 
     loaders = []
@@ -112,7 +146,7 @@ def get_version_support_loader_list(target_version: str, loader_version_url: str
     for version in versions:
         loader = version.get("loader") if isinstance(version, dict) else None
         if not isinstance(loader, dict) or not isinstance(loader.get("version"), str) or not loader["version"]:
-            logger.warning("Found corrupted or unsupported loader manifest")
+            logger.warning(translate("Found corrupted or unsupported loader manifest"))
             continue
 
         loaders.append(loader)
@@ -127,31 +161,37 @@ def get_loader_manifest_from_loader_data(target_version: str, loader_data: dict,
     loader_ver = loader_data.get("version", None)
     if not loader_ver:
         raise VersionDataKeyNotFoundException(
-            "Version key not found in loader manifest {}".format(loader_manifest_url)
+            translate(
+                "Version key not found in loader manifest {loader_manifest_url}",
+                loader_manifest_url=loader_manifest_url,
+            )
         )
 
     # Create url
     url = loader_manifest_url.format(target_version, loader_ver)
-    logger.debug("Full manifest url: {}".format(url))
+    logger.debug(translate("Full manifest url: {url}", url=url))
 
     try:
         r = requests.get(url, timeout=5)
         r.raise_for_status()
     except requests.exceptions.Timeout:
         raise VersionManifestFetchException(
-            "Timeout while fetch from {}".format(url)
+            translate("Timeout while fetch from {url}", url=url)
         )
     except requests.exceptions.ConnectionError as e:
         raise VersionManifestFetchException(
-            "Connection error while fetch from {}: {}".format(url, e)
+            translate("Connection error while fetch from {url}: {e}", url=url, e=e)
         )
     except requests.exceptions.HTTPError as e:
         raise VersionManifestFetchException(
-            "HTTP error while fetch from {}: {}".format(url, e.response.status_code)
+            translate(
+                "HTTP error while fetch from {url}: {status_code}",
+                url=url, status_code=e.response.status_code,
+            )
         )
     except Exception as e:
         raise VersionManifestFetchException(
-            "Unknown error while fetch from {}: {}".format(url, e)
+            translate("Unknown error while fetch from {url}: {e}", url=url, e=e)
         )
 
     # We don't need verify data, fabric didn't provide manifest hash.
@@ -159,10 +199,10 @@ def get_loader_manifest_from_loader_data(target_version: str, loader_data: dict,
         return r.json()
     except json.decoder.JSONDecodeError as e:
         raise VersionManifestFetchException(
-            "JSON decode error while fetch from {}: {}".format(url, e)
+            translate("JSON decode error while fetch from {url}: {e}", url=url, e=e)
         )
     except Exception as e:
         raise VersionManifestFetchException(
-            "Unknown error while fetch from {}: {}".format(url, e)
+            translate("Unknown error while fetch from {url}: {e}", url=url, e=e)
         )
 

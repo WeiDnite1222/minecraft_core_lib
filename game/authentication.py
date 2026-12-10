@@ -6,10 +6,13 @@ WARNING: This module is vibed! With code reviewed!
 import logging
 import time
 import traceback
+from dataclasses import dataclass
 from typing import Callable
 
 import requests
 
+from core_lib import get_translations
+from core_lib.i18n import translate
 from core_lib.common.exception import LauncherException, AuthenticationSessionException, AuthenticationConnectException, \
     AuthenticationException
 
@@ -20,10 +23,58 @@ XSTS_AUTH_URL = "https://xsts.auth.xboxlive.com/xsts/authorize"
 MINECRAFT_LOGIN_URL = "https://api.minecraftservices.com/authentication/login_with_xbox"
 MINECRAFT_ENTITLEMENTS_URL = "https://api.minecraftservices.com/entitlements/mcstore"
 MINECRAFT_PROFILE_URL = "https://api.minecraftservices.com/minecraft/profile"
+MINECRAFT_SERVICES_RELYING_PARTY = "rp://api.minecraftservices.com/"
 
 logger = logging.getLogger("Launcher.CoreLib")
 
-def auth_exception_handler(request_handler: Callable, request_type: str = "without_token", stage: str = "authentication",):
+# Below are the xsts error code suggestions. Why return that value (error is integer, not string)?
+# Maybe it makes international support more easy?
+XSTS_ERROR_SUGGESTIONS = {
+    2148916233: "This Microsoft account does not have an Xbox profile. Sign in at xbox.com and create one, then try again.",
+    2148916235: "Xbox Live is not available for this account's country or region.",
+    2148916236: "This account must complete adult verification on the Xbox website.",
+    2148916237: "This account must complete age verification on the Xbox website.",
+    2148916238: "This is a child account. An adult must add it to a Microsoft family and allow Xbox access.",
+}
+
+# These suggestions can make user happy instead of seeing an HTTP error code
+MS_HTTP_ERROR_SUGGESTIONS = {
+    400: "The authentication request or session was rejected.",
+    401: "The login session is invalid or expired. Sign in again.",
+    403: "This account is not allowed to complete this step. Check Xbox privacy settings and account restrictions."
+         " Or check the client id has authorized to use Minecraft API.",
+    429: "The authentication service received too many requests. Wait a moment and try again.",
+}
+
+MS_SERVER_ERROR_SUGGESTIONS = {
+    "invalid_grant": "Server said the session is invalid. Try signing in again. (If not working please check you 2FA"
+                     " settings if you haven't enabled it yet.)",
+}
+
+@dataclass(frozen=True)
+class MSAuthenticationErrorSuggestions:
+    xsts_error: dict[int, str]
+    http_error: dict[int, str]
+    server_error: dict[str, str]
+
+
+def _translated_suggestions(defaults: dict, key: str) -> dict:
+    localized = get_translations().get(key)
+    if not isinstance(localized, dict):
+        return defaults
+    suggestions = defaults.copy()
+    for code in defaults:
+        text = localized.get(str(code))
+        if isinstance(text, str) and text != "<ORIGINAL>":
+            suggestions[code] = text
+    return suggestions
+
+
+def auth_exception_handler(request_handler: Callable,
+                           request_type: str = "without_token",
+                           stage: str = "authentication",
+                           *,
+                           error_suggestions: MSAuthenticationErrorSuggestions | None = None):
     """
     Handle authentication exceptions
     :param stage:
@@ -31,6 +82,8 @@ def auth_exception_handler(request_handler: Callable, request_type: str = "witho
     :param request_type: Set this will change the exception type when an error occurs. ("without_token" for processes that
     don't use token, "with_token" for processes that use token. If with token, exception usually throws
     AuthenticationSessionException. If not, throw AuthenticationException instead)
+    :param error_suggestions: Replaces the three suggestion maps (xsts_error, ms_http_error, ms_server_error)
+     when provided. (Replace with your own suggestions if available)
     :return:
     """
     exception_type = (
@@ -38,11 +91,21 @@ def auth_exception_handler(request_handler: Callable, request_type: str = "witho
         if request_type == "with_token"
         else AuthenticationException
     )
+    stage = translate(stage)
+
+    if error_suggestions is None:
+        xsts_error_suggestions = _translated_suggestions(XSTS_ERROR_SUGGESTIONS, "${XSTS_ERROR_SUGGESTIONS}")
+        ms_http_error_suggestions = _translated_suggestions(MS_HTTP_ERROR_SUGGESTIONS, "${MS_HTTP_ERROR_SUGGESTIONS}")
+        ms_server_error_suggestions = _translated_suggestions(MS_SERVER_ERROR_SUGGESTIONS, "${MS_SERVER_ERROR_SUGGESTIONS}")
+    else:
+        xsts_error_suggestions = error_suggestions.xsts_error
+        ms_http_error_suggestions = error_suggestions.http_error
+        ms_server_error_suggestions = error_suggestions.server_error
 
     try:
         return request_handler()
     except requests.exceptions.HTTPError as e:
-        status = e.response.status_code if e.response is not None else "unknown"
+        status = e.response.status_code if e.response is not None else translate("unknown")
         response_data = {}
         if e.response is not None:
             try:
@@ -56,70 +119,88 @@ def auth_exception_handler(request_handler: Callable, request_type: str = "witho
         try:
             xerr = int(xerr) if xerr is not None else None
         except (TypeError, ValueError):
-            pass
+            xerr = None
 
-        # Below are the xsts error code suggestions. Why return that value (error is integer, not string)?
-        # Maybe it makes international support more easy?
-        xsts_suggestions = {
-            2148916233: "This Microsoft account does not have an Xbox profile. Sign in at xbox.com and create one, then try again.",
-            2148916235: "Xbox Live is not available for this account's country or region.",
-            2148916236: "This account must complete adult verification on the Xbox website.",
-            2148916237: "This account must complete age verification on the Xbox website.",
-            2148916238: "This is a child account. An adult must add it to a Microsoft family and allow Xbox access.",
-        }
-        if xerr in xsts_suggestions:
+        if xerr in xsts_error_suggestions:
             raise exception_type(
-                f"{stage} failed with HTTP {status}, XErr {xerr}",
-                user_message=f"{stage} failed (Xbox error {xerr}). {xsts_suggestions[xerr]}",
+                translate(
+                    "{stage} failed with HTTP {status}, XErr {xerr}",
+                    stage=stage, status=status, xerr=xerr,
+                ),
+                user_message=translate(
+                    "{stage} failed (Xbox error {xerr}). {suggestion}",
+                    stage=stage, xerr=xerr, suggestion=xsts_error_suggestions[xerr],
+                ),
             ) from e
-
+        logger.debug(response_data)
         server_message = response_data.get("Message") or response_data.get("error_description")
-        # These suggestions can make user happy instead of seeing an HTTP error code
-        suggestions = {
-            400: "The authentication request or session was rejected.",
-            401: "The login session is invalid or expired. Sign in again.",
-            403: "This account is not allowed to complete this step. Check Xbox privacy settings and account restrictions."
-                 " Or check the client id has authorized to use Minecraft API.",
-            429: "The authentication service received too many requests. Wait a moment and try again.",
-        }
+        server_error = response_data.get("error")
+        suggestion = ms_server_error_suggestions.get(server_error) if isinstance(server_error, str) else None
 
-        suggestion = suggestions.get(
-            status,
-            "The authentication service returned an unexpected response. Try again later.",
-        )
+        if not suggestion:
+            suggestion = ms_http_error_suggestions.get(
+                status, translate("The authentication service returned an unexpected response. Try again later.")
+            )
+
         if server_message:
-            suggestion = f"{suggestion} Server message: {server_message}"
-        raise exception_type(f"{stage} failed with HTTP status {status}: {e}",
-            user_message=f"{stage} failed (HTTP {status}). {suggestion}",
+            suggestion = translate(
+                "{suggestion} Server message: {server_message}",
+                suggestion=suggestion, server_message=server_message,
+            )
+        raise exception_type(
+            translate("{stage} failed with HTTP status {status}: {e}", stage=stage, status=status, e=e),
+            user_message=translate(
+                "{stage} failed (HTTP {status}). {suggestion}",
+                stage=stage, status=status, suggestion=suggestion,
+            ),
         ) from e
     except requests.exceptions.ConnectionError as e:
         raise AuthenticationConnectException(
-            f"Unable to connect during {stage}: {e}",
-            user_message=f"{stage} could not connect to the authentication server. Check your internet connection, proxy, and firewall.",
+            translate("Unable to connect during {stage}: {e}", stage=stage, e=e),
+            user_message=translate(
+                "{stage} could not connect to the authentication server. Check your internet connection, "
+                "proxy, and firewall.",
+                stage=stage,
+            ),
         ) from e
     except requests.exceptions.Timeout as e:
         raise AuthenticationConnectException(
-            f"Request timed out during {stage}: {e}",
-            user_message=f"{stage} timed out. Check your connection and try again later.",
+            translate("Request timed out during {stage}: {e}", stage=stage, e=e),
+            user_message=translate(
+                "{stage} timed out. Check your connection and try again later.",
+                stage=stage,
+            ),
         ) from e
     except requests.exceptions.RequestException as e:
         raise exception_type(
-            f"Request error during {stage}: {e}",
-            user_message=f"{stage} failed because the authentication request could not be completed: {e}",
+            translate("Request error during {stage}: {e}", stage=stage, e=e),
+            user_message=translate(
+                "{stage} failed because the authentication request could not be completed: {e}",
+                stage=stage, e=e,
+            ),
         ) from e
     except AuthenticationException:
         raise
     except Exception as e:
         raise exception_type(
-            f"Unexpected error during {stage}: {traceback.format_exc()}",
-            user_message=f"{stage} failed because the server returned invalid or unexpected data.",
+            translate(
+                "Unexpected error during {stage}: {traceback}",
+                stage=stage, traceback=traceback.format_exc(),
+            ),
+            user_message=translate(
+                "{stage} failed because the server returned invalid or unexpected data.",
+                stage=stage,
+            ),
         ) from e
 
 
-def get_device_code(client_id: str) -> tuple[str, dict]:
+def get_device_code(
+    client_id: str, *, error_suggestions: MSAuthenticationErrorSuggestions | None = None,
+) -> tuple[str, dict]:
     """
     Get xbox live device code
     :param client_id:
+    :param error_suggestions:
     :return:
         device_code: str
         json_data: dict
@@ -135,24 +216,30 @@ def get_device_code(client_id: str) -> tuple[str, dict]:
 
         return r.json()
 
-    data = auth_exception_handler(request_handler, stage="Requesting a Microsoft sign-in code")
+    data = auth_exception_handler(
+        request_handler, stage="Requesting a Microsoft sign-in code", error_suggestions=error_suggestions,
+    )
 
     if not data.get("device_code"):
         raise AuthenticationException(
-            "Authentication response missing device_code",
-            user_message="Microsoft did not return a sign-in code. Check the client ID or update the launcher.",
+            translate("Authentication response missing device_code"),
+            user_message=translate("Microsoft did not return a sign-in code. Check the client ID or update the launcher."),
         )
 
     return data["device_code"], data
 
-def get_microsoft_token(client_id: str, device_code: str, interval: int, expires_in: float, cancelled=None) -> tuple[str, str, dict]:
+def get_microsoft_token(
+    client_id: str, device_code: str, interval: int, expires_in: float, cancelled=None, *,
+    error_suggestions: MSAuthenticationErrorSuggestions | None = None,
+) -> tuple[str, str, dict]:
     """
-    Get microsoft token (with login wait)
+    Get Microsoft token (with login wait)
     :param client_id:
     :param device_code:
     :param interval:
     :param expires_in:
     :param cancelled:
+    :param error_suggestions:
     :return:
         access_token: str
         refresh_token: str
@@ -165,21 +252,35 @@ def get_microsoft_token(client_id: str, device_code: str, interval: int, expires
             "device_code": device_code,
         })
 
-        return r.status_code, r.json()
+        try:
+            data = r.json()
+        except ValueError:
+            if error_suggestions is not None:
+                r.raise_for_status()
+            raise
+
+        if error_suggestions is not None and r.status_code >= 400:
+            error = data.get("error") if isinstance(data, dict) else None
+            if error not in ("authorization_pending", "slow_down"):
+                r.raise_for_status()
+        return r.status_code, data
 
     def verify_data(result: dict) -> tuple[str, str, dict]:
         access_token = result.get("access_token")
         refresh_token = result.get("refresh_token")
         if not access_token:
             raise AuthenticationException(
-                "Authentication response missing access_token",
-                user_message="Microsoft approved the sign-in but did not return an access token. Please sign in again.",
+                translate("Authentication response missing access_token"),
+                user_message=translate("Microsoft approved the sign-in but did not return an access token. Please sign in again."),
             )
 
         if not refresh_token:
             raise AuthenticationException(
-                "Authentication response missing refresh_token",
-                user_message="Microsoft did not return a refresh token. Ensure the offline_access permission is enabled, then sign in again.",
+                translate("Authentication response missing refresh_token"),
+                user_message=translate(
+                    "Microsoft did not return a refresh token. Ensure the offline_access permission is "
+                    "enabled, then sign in again.",
+                ),
             )
 
         return access_token, refresh_token, result
@@ -188,11 +289,13 @@ def get_microsoft_token(client_id: str, device_code: str, interval: int, expires
     while time.monotonic() < deadline:
         # cancel callback
         if cancelled and cancelled():
-            raise InterruptedError("Login cancelled.")
+            raise InterruptedError(translate("Login cancelled."))
 
         time.sleep(interval)
 
-        status, data = auth_exception_handler(_request_handler, stage="Waiting for Microsoft sign-in approval")
+        status, data = auth_exception_handler(
+            _request_handler, stage="Waiting for Microsoft sign-in approval", error_suggestions=error_suggestions,
+        )
 
         if status == 200:
             return verify_data(data)
@@ -203,18 +306,27 @@ def get_microsoft_token(client_id: str, device_code: str, interval: int, expires
             interval += 5
             continue
 
-        description = data.get("error_description") or data.get("error") or "No details were provided"
+        description = data.get("error_description") or data.get("error") or translate("No details were provided")
         raise AuthenticationException(
-            f"Microsoft token request failed with HTTP {status}: {description}",
-            user_message=f"Microsoft sign-in was rejected (HTTP {status}): {description}",
+            translate(
+                "Microsoft token request failed with HTTP {status}: {description}",
+                status=status, description=description,
+            ),
+            user_message=translate(
+                "Microsoft sign-in was rejected (HTTP {status}): {description}",
+                status=status, description=description,
+            ),
         )
 
-    raise TimeoutError("Microsoft sign-in code expired before login was completed. Start the sign-in process again.")
+    raise TimeoutError(translate("Microsoft sign-in code expired before login was completed. Start the sign-in process again."))
 
-def get_xbox_token_and_user_hash(access_token: str) -> tuple[str, str, dict]:
+def get_xbox_token_and_user_hash(
+    access_token: str, *, error_suggestions: MSAuthenticationErrorSuggestions | None = None,
+) -> tuple[str, str, dict]:
     """
     Get xbox live token and user hash
     :param access_token: Microsoft account access token
+    :param error_suggestions:
     :return:
         xbox_token: str
         user_hash: str
@@ -240,30 +352,41 @@ def get_xbox_token_and_user_hash(access_token: str) -> tuple[str, str, dict]:
         try:
             user_hash = result.get("DisplayClaims", {}).get("xui", {})[0].get("uhs")
         except Exception as e:
-            logger.error("Unable to get user hash from data {}: {}".format(result, e))
+            logger.error(translate("Unable to get user hash from data {result}: {e}", result=result, e=e))
 
         if not xbox_token:
             raise AuthenticationException(
-                "Authentication response missing xbox_token",
-                user_message="Xbox Live accepted the sign-in but did not return an authentication token. Please sign in again.",
+                translate("Authentication response missing xbox_token"),
+                user_message=translate(
+                    "Xbox Live accepted the sign-in but did not return an authentication token. Please "
+                    "sign in again.",
+                ),
             )
 
         if not user_hash:
             raise AuthenticationException(
-                "Authentication response missing user_hash",
-                user_message="Xbox Live did not return the account identifier. Check the account's Xbox profile and try again.",
+                translate("Authentication response missing user_hash"),
+                user_message=translate(
+                    "Xbox Live did not return the account identifier. Check the account's Xbox profile and"
+                    " try again.",
+                ),
             )
 
         return xbox_token, user_hash, result
 
-    data = auth_exception_handler(_request_handler, stage="Signing in to Xbox Live")
+    data = auth_exception_handler(
+        _request_handler, stage="Signing in to Xbox Live", error_suggestions=error_suggestions,
+    )
     return verify_data(data)
 
-def get_xsts_token(xbox_token: str, *,
-                   relying_party: str = "rp://api.minecraftservices.com/") -> tuple[str, dict]:
+def get_xsts_token(
+    xbox_token: str, *, relying_party: str = MINECRAFT_SERVICES_RELYING_PARTY,
+    error_suggestions: MSAuthenticationErrorSuggestions | None = None,
+) -> tuple[str, dict]:
     """
     Get xsts token
     :param xbox_token:
+    :param error_suggestions:
     :return:
         xsts_token: str
         json_data: dict
@@ -282,8 +405,11 @@ def get_xsts_token(xbox_token: str, *,
 
         if not xsts_token:
             raise AuthenticationException(
-                "Authentication response missing xsts_token",
-                user_message="Xbox security authorization did not return a token. The account may need an Xbox profile or may be restricted.",
+                translate("Authentication response missing xsts_token"),
+                user_message=translate(
+                    "Xbox security authorization did not return a token. The account may need an Xbox "
+                    "profile or may be restricted.",
+                ),
             )
 
         return xsts_token, result
@@ -292,42 +418,69 @@ def get_xsts_token(xbox_token: str, *,
         _request_handler,
         request_type="with_token",
         stage="Authorizing the Xbox session for Minecraft",
+        error_suggestions=error_suggestions,
     )
 
     return verify_data(data)
 
 def extract_xuid(data: dict, user_hash: str) -> str | None:
-    """Read the numeric Xbox ID for the same user as the authentication chain."""
+    """
+    Extract xuid from
+    :param data:
+    :param user_hash:
+    :return:
+    """
     if not isinstance(data, dict):
         return None
+
+    # Example DisplayClaims: "DisplayClaims: {'xui': [{'uhs': '$user_hash', 'xuid': '$xuid'}]}"
+    # uhs is user hash ($xuid may be empty
     claims = data.get("DisplayClaims")
     users = claims.get("xui") if isinstance(claims, dict) else None
     if not isinstance(users, list):
         return None
+
     for user in users:
         if not isinstance(user, dict) or user.get("uhs") != user_hash:
             continue
+
         xuid = user.get("xid")
         if isinstance(xuid, str) and len(xuid) <= 20 and xuid.isascii() and xuid.isdecimal():
             if 0 < int(xuid) < 2 ** 64:
                 return xuid
+
     return None
 
 
-def get_xbox_xuid(xbox_token: str, user_hash: str, xsts_data: dict) -> str | None:
-    """Best-effort XUID lookup without changing the Minecraft token's relying party."""
+"""
+For people who interest in get xuid for your app:
+https://learn.microsoft.com/en-us/gaming/gdk/docs/services/fundamentals/s2s-auth-calls/service-authentication/live-website-authentication?view=gdk-2610
+"""
+def get_xbox_xuid(
+    xbox_token: str, user_hash: str, xsts_data: dict, *,
+    error_suggestions: MSAuthenticationErrorSuggestions | None = None,
+) -> str | None:
+    """
+    Get xbox xuid from xsts data (May not working because the api response usually missing it for 3rd apps)
+    Applications that registered Xbox Partner Center or configured a correct "relying party" should be able to get the xuid.
+    """
     xuid = extract_xuid(xsts_data, user_hash)
     if xuid is not None:
         return xuid
+
     try:
-        _, xbox_data = get_xsts_token(xbox_token, relying_party="https://xboxlive.com")
+        auth_kwargs = {} if error_suggestions is None else {"error_suggestions": error_suggestions}
+        _, xbox_data = get_xsts_token(xbox_token, relying_party=MINECRAFT_SERVICES_RELYING_PARTY, **auth_kwargs)
     except (LauncherException, requests.RequestException):
-        logger.warning("Unable to retrieve optional Xbox user ID; continuing without it.")
+        logger.warning(translate("Unable to retrieve optional Xbox user ID; continuing without it."))
         return None
+
     return extract_xuid(xbox_data, user_hash)
 
 
-def get_minecraft_access_token(user_hash: str, xsts_token: str) -> tuple[str, dict]:
+def get_minecraft_access_token(
+    user_hash: str, xsts_token: str, *, error_suggestions: MSAuthenticationErrorSuggestions | None = None,
+) -> tuple[str, dict]:
     """
     Get minecraft access token
     :param user_hash: Xbox live user hash
@@ -348,8 +501,11 @@ def get_minecraft_access_token(user_hash: str, xsts_token: str) -> tuple[str, di
 
         if not access_token:
             raise AuthenticationException(
-                "Authentication response missing access token",
-                user_message="Minecraft services accepted the Xbox session but did not return a game access token. Please sign in again.",
+                translate("Authentication response missing access token"),
+                user_message=translate(
+                    "Minecraft services accepted the Xbox session but did not return a game access token. "
+                    "Please sign in again.",
+                ),
             )
 
         return access_token, result
@@ -358,12 +514,15 @@ def get_minecraft_access_token(user_hash: str, xsts_token: str) -> tuple[str, di
         _request_handler,
         request_type="with_token",
         stage="Signing in to Minecraft services",
+        error_suggestions=error_suggestions,
     )
 
     return verify_data(data)
 
 
-def get_account_entitlements(minecraft_access_token: str) -> dict:
+def get_account_entitlements(
+    minecraft_access_token: str, *, error_suggestions: MSAuthenticationErrorSuggestions | None = None,
+) -> dict:
     """
     Get minecraft account entitlements
     :param minecraft_access_token:
@@ -381,17 +540,23 @@ def get_account_entitlements(minecraft_access_token: str) -> dict:
         _request_handler,
         request_type="with_token",
         stage="Checking Minecraft ownership",
+        error_suggestions=error_suggestions,
     )
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
         raise AuthenticationSessionException(
-            "Minecraft entitlement response is missing the items list",
-            user_message="Minecraft services returned an invalid ownership response. Please sign in again or try later.",
+            translate("Minecraft entitlement response is missing the items list"),
+            user_message=translate(
+                "Minecraft services returned an invalid ownership response. Please sign in again or try "
+                "later.",
+            ),
         )
 
     return data
 
 
-def get_minecraft_profile(minecraft_access_token: str) -> dict:
+def get_minecraft_profile(
+    minecraft_access_token: str, *, error_suggestions: MSAuthenticationErrorSuggestions | None = None,
+) -> dict:
     """
     Get minecraft profile
     :param minecraft_access_token:
@@ -410,11 +575,15 @@ def get_minecraft_profile(minecraft_access_token: str) -> dict:
         _request_handler,
         request_type="with_token",
         stage="Loading the Minecraft profile",
+        error_suggestions=error_suggestions,
     )
     if not isinstance(data, dict) or not data.get("id") or not data.get("name"):
         raise AuthenticationSessionException(
-            "Minecraft profile response is missing id or name",
-            user_message="Minecraft services did not return a valid player profile. Ensure this account owns Minecraft and has created a profile.",
+            translate("Minecraft profile response is missing id or name"),
+            user_message=translate(
+                "Minecraft services did not return a valid player profile. Ensure this account owns "
+                "Minecraft and has created a profile.",
+            ),
         )
 
     return data
@@ -429,15 +598,18 @@ def has_minecraft_license(entitlements: dict) -> bool:
     """
     if not isinstance(entitlements, dict):
         raise AuthenticationException(
-            f"Expected Minecraft entitlements to be a dictionary, got {type(entitlements).__name__}",
-            user_message="Unable to verify Minecraft ownership because the ownership response is invalid.",
+            translate(
+                "Expected Minecraft entitlements to be a dictionary, got {received_type}",
+                received_type=type(entitlements).__name__,
+            ),
+            user_message=translate("Unable to verify Minecraft ownership because the ownership response is invalid."),
         )
 
     items = entitlements.get("items")
     if not isinstance(items, list):
         raise AuthenticationException(
-            "Minecraft entitlement response is missing a valid items list",
-            user_message="Unable to verify Minecraft ownership because the ownership list is missing or invalid.",
+            translate("Minecraft entitlement response is missing a valid items list"),
+            user_message=translate("Unable to verify Minecraft ownership because the ownership list is missing or invalid."),
         )
 
     return any(
@@ -446,7 +618,9 @@ def has_minecraft_license(entitlements: dict) -> bool:
         for item in items
     )
 
-def refresh_microsoft_token(client_id: str, refresh_token: str) -> tuple[str, str, dict]:
+def refresh_microsoft_token(
+    client_id: str, refresh_token: str, *, error_suggestions: MSAuthenticationErrorSuggestions | None = None,
+) -> tuple[str, str, dict]:
     """
     Use existing microsoft refresh token to get new (or extend the expires time) refresh token
     Returns:
@@ -473,6 +647,7 @@ def refresh_microsoft_token(client_id: str, refresh_token: str) -> tuple[str, st
         request_handler,
         request_type="with_token",
         stage="Refreshing Microsoft credentials",
+        error_suggestions=error_suggestions,
     )
 
     access_token = result.get("access_token")
@@ -480,10 +655,9 @@ def refresh_microsoft_token(client_id: str, refresh_token: str) -> tuple[str, st
 
     if not access_token:
         raise AuthenticationSessionException(
-            "Refresh response missing access_token",
+            translate("Refresh response missing access_token"),
             user_message=(
-                "Microsoft could not refresh this account. "
-                "Please sign in again."
+                translate("Microsoft could not refresh this account. Please sign in again.")
             ),
         )
 
@@ -509,14 +683,14 @@ def is_access_token_valid(minecraft_access_token: str) -> bool:
     except Exception as e:
         raise AuthenticationSessionException(
             status_code=None,
-            user_message="An error occurred while connecting to Minecraft API.",
+            user_message=translate("An error occurred while connecting to Minecraft API."),
         ) from e
 
     status_code = response.status_code
 
     if status_code == 400:
         raise AuthenticationException(
-            user_message="Got bad request response from Minecraft API. Client request format may outdated.",
+            user_message=translate("Got bad request response from Minecraft API. Client request format may outdated."),
         )
     elif status_code == 401:
         # Session is invalid
@@ -524,9 +698,15 @@ def is_access_token_valid(minecraft_access_token: str) -> bool:
 
     if status_code != 200:
         raise AuthenticationSessionException(
-            "Get HTTP status code {} while fetch profile data for verifying access token".format(status_code),
+            translate(
+                "Get HTTP status code {status_code} while fetch profile data for verifying access token",
+                status_code=status_code,
+            ),
             status_code=response.status_code,
-            user_message="Unable to verify access token. An server error occurred. ({})".format(status_code),
+            user_message=translate(
+                "Unable to verify access token. An server error occurred. ({status_code})",
+                status_code=status_code,
+            ),
         )
 
     return True

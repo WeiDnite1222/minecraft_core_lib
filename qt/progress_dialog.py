@@ -10,6 +10,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from core_lib.i18n import translate
+
 
 class ProgressRow(QWidget):
     def __init__(self, name: str, parent=None):
@@ -26,7 +28,7 @@ class ProgressRow(QWidget):
             Qt.TextInteractionFlag.TextSelectableByMouse
         )
 
-        self.status_label = QLabel("Preparing...", self)
+        self.status_label = QLabel(translate("Preparing..."), self)
         self.status_label.setWordWrap(True)
         self.status_label.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse
@@ -51,7 +53,7 @@ class ProgressDialog(QDialog):
     def __init__(self, parent=None):
         super().__init__(parent)
 
-        self.setWindowTitle("Downloads")
+        self.setWindowTitle(translate("Downloads"))
         self.resize(500, 300)
         self.setMinimumSize(360, 220)
 
@@ -70,7 +72,7 @@ class ProgressDialog(QDialog):
             Qt.ScrollBarPolicy.ScrollBarAlwaysOff
         )
 
-        self.close_button = QPushButton("Close", self)
+        self.close_button = QPushButton(translate("Close"), self)
         self.close_button.clicked.connect(self.hide)
 
         layout = QVBoxLayout(self)
@@ -124,7 +126,7 @@ class ProgressDialog(QDialog):
         if row is None:
             return
 
-        row.status_label.setText("Completed")
+        row.status_label.setText(translate("Completed"))
         row.progress_bar.setValue(100)
         row.finished = True
 
@@ -154,7 +156,7 @@ class ProgressDialog(QDialog):
             self.add_task(task_id, task_id)
             row = self.rows[task_id]
 
-        row.status_label.setText(f"Failed: {error}")
+        row.status_label.setText(translate("Failed: {error}", error=error))
         row.progress_bar.setProperty("failed", True)
         row.progress_bar.style().unpolish(row.progress_bar)
         row.progress_bar.style().polish(row.progress_bar)
